@@ -264,15 +264,17 @@ On macOS, the python.org build of Python ships without SSL certificates. If you 
 
 ### Releasing
 
-Releases are made by hand: on GitHub, open **Actions → Release → Run workflow** and run it on `main`. Once CI passes, the workflow works out the version from the last release. Stable versions have two digits after the point:
+Releases are made by hand: on GitHub, open **Actions → Release → Run workflow**, choose **minor** or **major**, tick **Beta** for a pre-release, and run it on `main`. Once CI passes, the workflow works out the version from the releases so far. Stable versions have two digits after the point, and a beta is named after the version it leads to:
 
-| Last release | stable | beta |
-| --- | --- | --- |
-| 1.0.0b4 | 1.00 | 1.0.0b5 |
-| 1.00 | 1.01 | none |
-| 1.99 | 2.00 | none |
+| Last release | minor | major | minor, Beta | major, Beta |
+| --- | --- | --- | --- | --- |
+| 1.03 | 1.04 | 2.00 | 1.4.0b1 | 2.0.0b1 |
+| 1.4.0b1 | 1.04 | 2.00 | 1.4.0b2 | 2.0.0b1 |
+| 1.99 | 2.00 | 2.00 | 2.0.0b1 | 2.0.0b1 |
 
-Home Assistant won't load an integration whose version is like 1.01b1, so there are no betas after 1.00. The workflow saves the version in `manifest.json` and commits it to `main`, unless `main` already has it. Then it builds the panel and publishes a GitHub release tagged with the bare version, such as `1.00`, with `sailcast.zip` for the Marketplace to install. Betas are pre-releases. The release notes list the commits since the last stable release, or since the last release for a beta. Notes written in `.github/release-notes/<version>.md`, such as `1.00.md`, are used instead. To see the next version first, run `.venv/bin/python scripts/bump_version.py stable`, or `beta`.
+Home Assistant won't load a version like 1.04b1, but it loads 1.4.0b1 and orders it between 1.03 and 1.04, as the Marketplace does. Running the workflow again without **Beta** releases the version itself and ends its betas, and a minor release can still go out while the next major version's betas run. Betas are pre-releases, offered only where SailCast's **Pre-release** switch is on in the Marketplace.
+
+The workflow saves the version in `manifest.json` and commits it to `main`, unless `main` already has it. Then it builds the panel and publishes a GitHub release tagged with the bare version, such as `1.04` or `1.4.0b1`, with `sailcast.zip` for the Marketplace to install. A stable release's notes list the commits since the stable release before it, so they include what its betas brought; a beta's list the commits since the release before it. Notes written in `.github/release-notes/<version>.md`, such as `1.00.md`, are used instead. To see the next version first, run `.venv/bin/python scripts/bump_version.py minor` or `major`, with `--beta` for a beta.
 
 ### Privacy
 

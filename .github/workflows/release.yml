@@ -1,21 +1,28 @@
 name: Release
-run-name: Release a ${{ inputs.release }} version
+run-name: Release a ${{ inputs.version }} ${{ inputs.beta && 'beta' || 'version' }}
 
 # Run by hand from the Actions tab, on main. Once CI passes, it works out the
-# version from the last release (scripts/bump_version.py), commits it to
+# version from the releases so far (scripts/bump_version.py), commits it to
 # manifest.json unless main already has it, builds the panel, and publishes a
 # GitHub release with sailcast.zip, which the Marketplace installs. Tags are
-# the bare version, with no "v" in front, such as 1.00.
+# the bare version, with no "v" in front, such as 1.03 or 1.3.0b1.
 on:
   workflow_dispatch:
     inputs:
-      release:
+      version:
         description: >-
-          stable: 1.00 after the betas, then 1.01, 1.02 … 1.99, 2.00.
-          beta: a pre-release, such as 1.0.0b5 after 1.0.0b4, only before 1.00.
+          minor: the next hundredth, such as 1.03 after 1.02 (1.99 is followed
+          by 2.00). major: the next whole number, such as 2.00 after 1.02.
         type: choice
-        options: [stable, beta]
-        default: stable
+        options: [minor, major]
+        default: minor
+      beta:
+        description: >-
+          Beta: a pre-release on the way to that version instead, such as
+          1.3.0b1, then 1.3.0b2, before 1.03. Run it again without Beta to
+          release the version itself.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -45,9 +52,15 @@ jobs:
           python-version: "3.14"
       - name: Work out the version
         id: version
-        run: python scripts/bump_version.py "$RELEASE" --write >> "$GITHUB_OUTPUT"
+        # bash on its own fails the step when any command in a pipe fails.
+        shell: bash
+        run: |
+          beta=()
+          if [ "$BETA" = true ]; then beta=(--beta); fi
+          python scripts/bump_version.py "$BUMP" "${beta[@]}" --write | tee -a "$GITHUB_OUTPUT"
         env:
-          RELEASE: ${{ inputs.release }}
+          BUMP: ${{ inputs.version }}
+          BETA: ${{ inputs.beta }}
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -99,7 +112,8 @@ jobs:
           gh release create "$VERSION" sailcast.zip --target "$(git rev-parse HEAD)" \
             --title "$VERSION" --prerelease="$PRERELEASE" --notes-file notes.md
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$VERSION"
-          echo "Published [$VERSION]($url)." >> "$GITHUB_STEP_SUMMARY"
+          kind=$([ "$PRERELEASE" = true ] && echo "a beta" || echo "a stable release")
+          echo "Published [$VERSION]($url), $kind." >> "$GITHUB_STEP_SUMMARY"
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
