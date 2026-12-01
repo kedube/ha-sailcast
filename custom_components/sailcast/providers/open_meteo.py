@@ -2,7 +2,8 @@
 
 One request covers every spot. Times are requested as Unix seconds in UTC,
 with a day of past hours so the timeline can start at local midnight
-anywhere. Spots and buoys are on the water, so their data comes from the
+anywhere, and a day more ahead so the week's last local day is whole
+anywhere too. Spots and buoys are on the water, so their data comes from the
 models' sea cells: left to itself, Open-Meteo picks a cell on land, where the
 wind is often much lighter. Buoys and airports get a lighter forecast of
 their own, so their readings can be compared with the forecast for the same
@@ -22,7 +23,7 @@ from typing import Any, Final
 
 import aiohttp
 
-from . import ProviderError, fetch_json, from_unix
+from . import ProviderError, fetch_json, finite, from_unix
 
 FORECAST_URL: Final = "https://api.open-meteo.com/v1/forecast"
 MARINE_URL: Final = "https://marine-api.open-meteo.com/v1/marine"
@@ -55,12 +56,16 @@ NEARBY_VARIABLES: Final = (
     "wind_direction_10m",
     "temperature_2m",
 )
-BUOY_VARIABLES: Final = ("wave_height", "sea_surface_temperature")
+BUOY_VARIABLES: Final = ("wave_height", "wave_period", "sea_surface_temperature")
 SPREAD_VARIABLE: Final = "wind_speed_10m_spread"
 # Above mean sea level, from an 8 km ocean model: rough near the coast.
 SEA_LEVEL_VARIABLE: Final = "sea_level_height_msl"
 PAST_DAYS: Final = 1
-FORECAST_DAYS: Final = 7
+# A week of local days. Open-Meteo's days are UTC days, so west of UTC the
+# seventh local day runs on into an eighth UTC day.
+FORECAST_DAYS: Final = 8
+# The wind map's week, from now.
+WIND_DAYS: Final = 7
 NEARBY_DAYS: Final = 1
 
 type Values = tuple[float | None, ...]
@@ -134,7 +139,7 @@ def marine_calls(points: int) -> float:
 
 def wind_calls(points: int) -> float:
     """Return the calls counted for one wind grid request."""
-    return calls(len(WIND_VARIABLES), points, FORECAST_DAYS)
+    return calls(len(WIND_VARIABLES), points, WIND_DAYS)
 
 
 def nearby_calls(points: int) -> float:
@@ -213,7 +218,7 @@ async def async_get_marine(
 async def async_get_buoy_marine(
     session: aiohttp.ClientSession, points: Sequence[tuple[float, float]]
 ) -> list[Marine]:
-    """Return today's wave height and water temperature at each buoy."""
+    """Return today's wave height, mean period and water temperature at each buoy."""
     payload = await fetch_json(
         session,
         MARINE_URL,
@@ -273,7 +278,12 @@ async def async_get_wind(
         session,
         FORECAST_URL,
         _params(points, WIND_VARIABLES)
-        | {"past_days": 0, "wind_speed_unit": "kn", "cell_selection": "nearest"},
+        | {
+            "past_days": 0,
+            "forecast_days": WIND_DAYS,
+            "wind_speed_unit": "kn",
+            "cell_selection": "nearest",
+        },
     )
     return parse_wind(payload, len(points))
 
@@ -346,24 +356,39 @@ def _params(
 
 
 def _places(payload: Any, count: int) -> list[dict[str, Any]]:
-    """Return the per-place results; a single place comes back unwrapped."""
+    """Return the per-place results; a single place comes back unwrapped.
+
+    Each place's hours must come as a list of times.
+    """
     places = payload if isinstance(payload, list) else [payload]
     if len(places) != count or not all(
-        isinstance(place, dict) and "hourly" in place for place in places
+        isinstance(place, dict)
+        and isinstance(place.get("hourly"), dict)
+        and isinstance(place["hourly"].get("time"), list)
+        for place in places
     ):
         raise ProviderError(f"Open-Meteo returned {len(places)} places, not {count}")
     return places
 
 
 def _times(hourly: Mapping[str, Any]) -> tuple[datetime, ...]:
-    return tuple(from_unix(seconds) for seconds in hourly["time"])
+    try:
+        return tuple(from_unix(seconds) for seconds in hourly["time"])
+    except (KeyError, TypeError, ValueError) as err:
+        raise ProviderError(f"Open-Meteo returned unreadable times: {err}") from err
 
 
 def _series(hourly: Mapping[str, Any], key: str) -> Values:
-    """Return one series, or nothing for each hour if the model lacks it."""
+    """Return one series, or nothing for each hour if the model lacks it.
+
+    NaN and infinite values are missing, like nulls.
+    """
     values = hourly.get(key)
     if values is None:
         return (None,) * len(hourly["time"])
-    if len(values) != len(hourly["time"]):
+    if not isinstance(values, list) or len(values) != len(hourly["time"]):
         raise ProviderError(f"Open-Meteo returned a short series for {key}")
-    return tuple(None if value is None else float(value) for value in values)
+    try:
+        return tuple(None if value is None else finite(value) for value in values)
+    except (TypeError, ValueError) as err:
+        raise ProviderError(f"Open-Meteo returned odd values for {key}") from err

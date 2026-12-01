@@ -7,7 +7,7 @@ import type { Feature } from "geojson";
 import { css, html, LitElement, type PropertyValues, type TemplateResult } from "lit";
 
 import { define } from "./dialog";
-import { circle } from "./geo";
+import { circle, wrapLongitude } from "./geo";
 import { addSeamarks, createMap, loadMapLibre, MAP_CREDITS, type MapInstance } from "./map";
 import type { HomeAssistant } from "./types";
 
@@ -31,6 +31,7 @@ export class ScSpotMap extends LitElement {
     radius: { type: Number },
     stations: { attribute: false },
     label: { type: String },
+    failure: { type: String },
     failed: { state: true },
   };
 
@@ -41,10 +42,14 @@ export class ScSpotMap extends LitElement {
   declare radius: number;
   declare stations: StationMark[];
   declare label: string;
+  /** What to say if the map can't load. */
+  declare failure: string;
   declare failed: boolean;
 
   private map?: MapInstance;
   private stop?: () => void;
+  /** Whether the map has loaded, with the circle's source. */
+  private ready = false;
   private pin?: MarkerInstance;
   private markers: MarkerInstance[] = [];
   private maplibre?: typeof import("maplibre-gl");
@@ -53,6 +58,7 @@ export class ScSpotMap extends LitElement {
     super();
     this.failed = false;
     this.label = "";
+    this.failure = "";
     this.stations = [];
   }
 
@@ -63,7 +69,9 @@ export class ScSpotMap extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.stop?.();
+    this.stop = undefined;
     this.map = undefined;
+    this.ready = false;
   }
 
   private async load(): Promise<void> {
@@ -76,11 +84,24 @@ export class ScSpotMap extends LitElement {
     }
     if (!container || !this.isConnected) return;
     this.maplibre = maplibre;
-    const { map, stop } = await createMap(maplibre, container, this.hass, {
-      center: [this.longitude, this.latitude],
-      zoom: 10,
-      credits: MAP_CREDITS,
-    });
+    let created: Awaited<ReturnType<typeof createMap>>;
+    try {
+      created = await createMap(maplibre, container, this.hass, {
+        center: [this.longitude, this.latitude],
+        zoom: 10,
+        credits: MAP_CREDITS,
+      });
+    } catch {
+      // Such as a browser without WebGL 2.
+      this.failed = true;
+      return;
+    }
+    const { map, stop } = created;
+    // The editor may have closed while the map was on its way.
+    if (!this.isConnected) {
+      stop();
+      return;
+    }
     this.map = map;
     this.stop = stop;
     const color = getComputedStyle(this).getPropertyValue("--sc-btn").trim() || "#0a6a9c";
@@ -112,6 +133,7 @@ export class ScSpotMap extends LitElement {
         source: "area",
         paint: { "line-color": tint, "line-width": 1.5, "line-dasharray": [3, 2] },
       });
+      this.ready = true;
       this.fit(false);
       this.showStations();
     });
@@ -142,9 +164,14 @@ export class ScSpotMap extends LitElement {
     });
   }
 
+  /** Say where the pin went, on the world between -180° and 180°. */
   private move(latitude: number, longitude: number): void {
     this.dispatchEvent(
-      new CustomEvent("pin", { detail: { latitude, longitude }, bubbles: true, composed: true }),
+      new CustomEvent("pin", {
+        detail: { latitude, longitude: wrapLongitude(longitude) },
+        bubbles: true,
+        composed: true,
+      }),
     );
   }
 
@@ -173,7 +200,8 @@ export class ScSpotMap extends LitElement {
       source?.setData?.(circle(this.latitude, this.longitude, this.radius));
       if (changed.has("radius")) this.fit();
     }
-    if (changed.has("stations") && map.loaded()) this.showStations();
+    // Before the map has loaded, its load shows them.
+    if (changed.has("stations") && this.ready) this.showStations();
   }
 
   private onKey(event: KeyboardEvent): void {
@@ -197,7 +225,7 @@ export class ScSpotMap extends LitElement {
         aria-label=${this.label}
         @keydown=${this.onKey}
       ></div>
-      ${this.failed ? html`<p class="failed">${this.label}</p>` : ""}`;
+      ${this.failed ? html`<p class="failed" role="alert">${this.failure || this.label}</p>` : ""}`;
   }
 
   static override styles = css`

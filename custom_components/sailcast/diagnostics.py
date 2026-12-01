@@ -6,6 +6,7 @@ calendars. API keys are only said to be set. Errors keep their kind, the
 service's host and the status, but not the addresses, which can hold a
 station or a position, nor any station or zone a spot uses. Which provider a
 spot's tides and warnings come from is kept: it shows the country at most.
+A spot's last lightning strike shows when it was and how far away, not where.
 """
 
 from __future__ import annotations
@@ -51,6 +52,7 @@ async def async_get_config_entry_diagnostics(
     observed = data.sources.observations.data or Observed()
     now = dt_util.utcnow()
     hidden = _places(data.profiles.spots.values())
+    strikes = data.saved.strikes.by_spot
     return {
         "profiles": async_redact_data(data.profiles.as_dict(), TO_REDACT),
         "worldtides_key_set": bool(entry.options.get(CONF_WORLDTIDES_KEY)),
@@ -125,6 +127,14 @@ async def async_get_config_entry_diagnostics(
                             for hour in conditions.hours
                             if hour.wave_source
                         }
+                    ),
+                    "lightning": (
+                        {
+                            "time": strike.time.isoformat(),
+                            "distance_km": round(strike.distance, 1),
+                        }
+                        if (strike := strikes.get(conditions.spot.id))
+                        else None
                     ),
                 }
                 for conditions in results.conditions.values()

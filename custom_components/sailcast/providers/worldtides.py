@@ -12,13 +12,22 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timedelta
+import json
 from typing import Any, Final
 from urllib.parse import urlencode
 
 import aiohttp
 from yarl import URL
 
-from . import USER_AGENT, ProviderError, TideEvent, Tides, from_unix
+from . import (
+    MAX_BYTES,
+    USER_AGENT,
+    ProviderError,
+    TideEvent,
+    Tides,
+    from_unix,
+    read_body,
+)
 
 API: Final = "https://www.worldtides.info/api/v3"
 TIMEOUT: Final = 30
@@ -53,18 +62,18 @@ async def async_get_tides(
     }
     # The outputs are bare flags, as WorldTides documents them.
     url = URL(f"{API}?heights&extremes&{urlencode(params)}", encoded=True)
+    # Errors are named by host only: the address holds the key.
+    host = URL(API).host
     try:
         async with (
             asyncio.timeout(TIMEOUT),
             session.get(url, headers={"User-Agent": USER_AGENT}) as response,
         ):
-            payload = await response.json(content_type=None)
+            body = await read_body(response, MAX_BYTES, f"WorldTides ({host})")
             status = response.status
+        payload = json.loads(body) if body.strip() else None
     except (aiohttp.ClientError, TimeoutError, ValueError) as err:
-        # Errors are named by host only: the address holds the key.
-        raise ProviderError(
-            f"WorldTides: {type(err).__name__} from {URL(API).host}"
-        ) from None
+        raise ProviderError(f"WorldTides: {type(err).__name__} from {host}") from None
     return parse_tides(payload, status, source(latitude, longitude))
 
 

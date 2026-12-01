@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from enum import IntEnum, StrEnum
 import re
 from types import MappingProxyType
@@ -21,6 +22,7 @@ VERSION: Final = 1
 
 FOOT: Final = 0.3048  # meters
 NAUTICAL_MILE: Final = 1852.0  # meters
+STATUTE_MILE: Final = 1609.344  # meters
 
 
 class Level(IntEnum):
@@ -136,6 +138,13 @@ THUNDERSTORM_CODE: Final = 95
 THUNDERSTORM_CAPE: Final = 1000.0
 THUNDERSTORM_RAIN: Final = 40.0
 
+# Lightning: a strike within 10 statute miles (in km) makes every hour
+# dangerous, for every boat and skill, until 30 minutes after it. The NWS says
+# that if you can hear thunder you're within striking distance, and to wait
+# 30 minutes after the last thunder or lightning.
+LIGHTNING_DISTANCE: Final = 10 * STATUTE_MILE / 1000
+LIGHTNING_CLEAR: Final = timedelta(minutes=30)
+
 
 class WarningGroup(StrEnum):
     """Official warnings that share a minimum rating."""
@@ -169,6 +178,8 @@ WARNING_EVENTS: Final[Mapping[str, WarningGroup]] = MappingProxyType(
         "Storm Surge Warning": WarningGroup.STORM,
         "Special Marine Warning": WarningGroup.STORM,
         "Tsunami Warning": WarningGroup.STORM,
+        # Hurricanes are typhoons west of the date line, as near Guam.
+        "Typhoon Warning": WarningGroup.STORM,
         # The NWS on lakes.
         "Lake Wind Advisory": WarningGroup.ADVISORY,
         "Wind Advisory": WarningGroup.ADVISORY,
@@ -196,6 +207,7 @@ WATCH_WORDS: Final = (
     "tornado",
     "waterspout",
     "hurricane",
+    "typhoon",
     "seas",
     "spray",
     "surge",
@@ -265,3 +277,16 @@ def warning_group(event: str) -> WarningGroup | None:
     if name.endswith(" watch") and any(word in name for word in WATCH_WORDS):
         return WarningGroup.WATCH
     return None
+
+
+# Warnings that still count for a while after they end. A Special Marine
+# Warning is mostly for thunderstorms, so it holds until the 30 minutes after
+# the last lightning have passed.
+WARNINGS_AFTER_END: Final[Mapping[str, timedelta]] = MappingProxyType(
+    {"special marine warning": LIGHTNING_CLEAR}
+)
+
+
+def warning_until(event: str, end: datetime) -> datetime:
+    """Return when an official warning stops counting, given when it ends."""
+    return end + WARNINGS_AFTER_END.get(event.casefold(), timedelta())

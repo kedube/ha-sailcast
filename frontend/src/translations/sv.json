@@ -166,7 +166,8 @@
     "stop_tracking": "Sluta bevaka",
     "removed": "Togs bort från {calendar}",
     "stopped": "SailCast har slutat bevaka den",
-    "not_yours": "Bara en administratör, eller {sailor} inloggad med sitt eget konto, kan ta bort den från kalendern."
+    "not_yours": "Bara en administratör, eller {sailor} inloggad med sitt eget konto, kan ta bort den från kalendern.",
+    "calendar_locked": "Du kan inte ändra {calendar}, så bara en administratör kan ta bort den."
   },
   "add": {
     "title": "Lägg till i en kalender",
@@ -215,6 +216,9 @@
     "off_chip": "Lägg till fönster i en kalender automatiskt",
     "off_row": "Av. {sailor} lägger till fönster ett i taget.",
     "change": "Ändra",
+    "details": "Detaljer",
+    "read_only": "Bara en administratör kan ändra hur fönster läggs till automatiskt, men du kan återställa dagar du har tagit bort.",
+    "skipped_saved": "SailCast kan lägga till fönster för {sailor} de dagarna igen",
     "set_up": "Ställ in",
     "saved_on": "Automatisk kalender på för {sailor}",
     "saved_off": "Automatisk kalender av för {sailor}"
@@ -469,6 +473,7 @@
     "comfort_hint": "Komfort påverkar poängen, aldrig en säkerhetsbedömning.",
     "user": "Home Assistant-användare",
     "no_user": "Ingen",
+    "inactive_user": "En inaktiverad användare",
     "user_hint": "SailCast öppnas med den här seglaren för den användaren."
   },
   "hours": {
@@ -550,8 +555,10 @@
       "gust": "Byar",
       "wind_direction": "Vindriktning",
       "temperature": "Lufttemperatur",
-      "water_temperature": "Vattentemperatur"
+      "water_temperature": "Vattentemperatur",
+      "lightning": "Blixtavstånd"
     },
+    "lightning_hint": "Avståndet till det senaste blixtnedslaget, till exempel från Blitzortung eller en Tempest- eller Ecowitt-station. Ett nedslag inom {distance} gör varje timme farlig, för alla båtar, tills 30 minuter efter nedslaget.",
     "fetch_km": "Öppet vatten i lovart (km)",
     "fetch_miles": "Öppet vatten i lovart (mi)",
     "fetch_hint": "Valfritt. SailCast mäter det öppna vattnet åt varje håll utifrån kartan; ange ett avstånd här bara om du vill ersätta mätningen.",
@@ -586,7 +593,8 @@
     "boat_in_use": "{sailor} seglar bara den här båten. Ge seglaren en annan båt först.",
     "fetch_out_of_range": "Det öppna vattnet måste vara mellan 0,05 och 100 km (cirka 0,03–60 engelska mil).",
     "invalid_sensor": "Välj en sensor för varje mätvärde, eller ingen.",
-    "notes_too_long": "Använd högst 500 tecken."
+    "notes_too_long": "Använd högst 500 tecken.",
+    "invalid_source": "Välj en av de föreslagna källorna, eller ingen."
   },
   "limits": {
     "wind": "Vind",
@@ -629,6 +637,7 @@
     "gusts": "byar {gust} knop",
     "gusty": "byigt, {spread} knop över medelvinden",
     "waves": "vågor {height}",
+    "waves_unknown": "våghöjd okänd",
     "steep_waves": "krabb sjö",
     "wind_against_flood": "vind mot flodströmmen ({current} knop)",
     "wind_against_ebb": "vind mot ebbströmmen ({current} knop)",
@@ -637,6 +646,7 @@
     "visibility": "sikt {visibility} NM",
     "thunderstorms": "åska väntas",
     "thunderstorms_possible": "risk för åska",
+    "lightning": "blixtnedslag på {distance} avstånd",
     "visibility_measured": "sikt {visibility} NM, uppmätt i närheten"
   },
   "level": {

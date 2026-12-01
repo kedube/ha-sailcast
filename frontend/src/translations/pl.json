@@ -166,7 +166,8 @@
     "stop_tracking": "Przestań obserwować",
     "removed": "Usunięto z kalendarza {calendar}",
     "stopped": "SailCast przestał je obserwować",
-    "not_yours": "Tylko administrator albo {sailor} zalogowany na własne konto może usunąć je z kalendarza."
+    "not_yours": "Tylko administrator albo {sailor} zalogowany na własne konto może usunąć je z kalendarza.",
+    "calendar_locked": "Nie możesz zmieniać kalendarza {calendar}, więc usunąć je może tylko administrator."
   },
   "add": {
     "title": "Dodaj do kalendarza",
@@ -215,6 +216,9 @@
     "off_chip": "Automatycznie dodawaj okna do kalendarza",
     "off_row": "Wyłączone. {sailor} dodaje okna pojedynczo.",
     "change": "Zmień",
+    "details": "Szczegóły",
+    "read_only": "Tylko administrator może zmieniać dodawanie automatyczne, ale możesz przywrócić dni usunięte z kalendarza.",
+    "skipped_saved": "{sailor}: SailCast znów może dodawać okna w te dni",
     "set_up": "Skonfiguruj",
     "saved_on": "Automatyczny kalendarz włączony: {sailor}",
     "saved_off": "Automatyczny kalendarz wyłączony: {sailor}"
@@ -469,6 +473,7 @@
     "comfort_hint": "Komfort zmienia wyniki, nigdy ocenę bezpieczeństwa.",
     "user": "Użytkownik Home Assistant",
     "no_user": "Brak",
+    "inactive_user": "Dezaktywowany użytkownik",
     "user_hint": "Temu użytkownikowi SailCast otwiera się od razu z tym żeglarzem."
   },
   "hours": {
@@ -550,8 +555,10 @@
       "gust": "Porywy",
       "wind_direction": "Kierunek wiatru",
       "temperature": "Temperatura powietrza",
-      "water_temperature": "Temperatura wody"
+      "water_temperature": "Temperatura wody",
+      "lightning": "Odległość uderzenia pioruna"
     },
+    "lightning_hint": "Odległość do ostatniego uderzenia pioruna, na przykład z Blitzortung albo ze stacji Tempest lub Ecowitt. Uderzenie w promieniu {distance} sprawia, że każda godzina jest niebezpieczna dla każdej łodzi, aż do 30 minut po uderzeniu.",
     "fetch_km": "Otwarta woda na nawietrznej (km)",
     "fetch_miles": "Otwarta woda na nawietrznej (mi)",
     "fetch_hint": "Opcjonalnie. SailCast mierzy na mapie otwartą wodę w każdym kierunku; wpisz tu jedną odległość tylko wtedy, gdy chcesz zastąpić ten pomiar.",
@@ -586,7 +593,8 @@
     "boat_in_use": "{sailor} żegluje tylko na tej łodzi. Najpierw przypisz tej osobie inną łódź.",
     "fetch_out_of_range": "Otwarta woda musi wynosić od 0,05 do 100 km (ok. 0,03–60 mil lądowych).",
     "invalid_sensor": "Wybierz czujnik dla każdego pomiaru albo żaden.",
-    "notes_too_long": "Użyj najwyżej 500 znaków."
+    "notes_too_long": "Użyj najwyżej 500 znaków.",
+    "invalid_source": "Wybierz jedno z proponowanych źródeł albo żadne."
   },
   "limits": {
     "wind": "Wiatr",
@@ -629,6 +637,7 @@
     "gusts": "porywy {gust} kn",
     "gusty": "porywisto, {spread} kn powyżej średniej",
     "waves": "fale {height}",
+    "waves_unknown": "brak danych o falach",
     "steep_waves": "krótka, stroma fala",
     "wind_against_flood": "wiatr przeciwko przypływowi ({current} kn)",
     "wind_against_ebb": "wiatr przeciwko odpływowi ({current} kn)",
@@ -637,6 +646,7 @@
     "visibility": "widzialność {visibility} Mm",
     "thunderstorms": "prognozowane burze",
     "thunderstorms_possible": "możliwe burze",
+    "lightning": "piorun w odległości {distance}",
     "visibility_measured": "widzialność {visibility} Mm, zmierzona w pobliżu"
   },
   "level": {

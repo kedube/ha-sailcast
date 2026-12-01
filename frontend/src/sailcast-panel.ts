@@ -3,7 +3,7 @@ import { html, LitElement, nothing, render, type PropertyValues, type TemplateRe
 import { Api } from "./api";
 import { brandIcon } from "./brand";
 import "./calendar-dialogs";
-import { dayAndDate, type Actions, type Ctx } from "./context";
+import { autoAccess, dayAndDate, dayIndex, type Actions, type Ctx } from "./context";
 import { dayView } from "./day";
 import { errorText } from "./dialog";
 import { Formatter, ms } from "./format";
@@ -63,7 +63,7 @@ export class SailCastPanel extends LitElement {
     sailorId: { state: true },
     boatId: { state: true },
     view: { state: true },
-    day: { state: true },
+    dayDate: { state: true },
     theme: { state: true },
     error: { state: true },
     forecastError: { state: true },
@@ -91,7 +91,11 @@ export class SailCastPanel extends LitElement {
   declare boatId?: string;
   /** The view when Home Assistant doesn't pass a route, as in the demo. */
   declare view: View;
-  declare day?: number;
+  /**
+   * The date the day view shows. A date rather than its place in the week,
+   * so the same day stays chosen when the week moves on at midnight.
+   */
+  declare dayDate?: string;
   declare theme: Theme;
   declare error?: string;
   declare forecastError?: string;
@@ -116,6 +120,8 @@ export class SailCastPanel extends LitElement {
   private briefingFor = "";
 
   private api?: Api;
+  /** The connection followed for reconnecting. */
+  private connection?: HomeAssistant["connection"];
   private unsubscribe?: Promise<() => Promise<void>>;
   private refreshTimer?: number;
   private toastTimer?: number;
@@ -126,6 +132,8 @@ export class SailCastPanel extends LitElement {
   private applied = "";
   /** The request whose forecast is wanted, so a late reply for another is ignored. */
   private wanted = "";
+  /** The view shown last, to try the wind map again on coming back to it. */
+  private shownView?: View;
 
   constructor() {
     super();
@@ -147,6 +155,9 @@ export class SailCastPanel extends LitElement {
     this.started = false;
     void this.unsubscribe?.then((unsubscribe) => unsubscribe()).catch(() => undefined);
     this.unsubscribe = undefined;
+    this.connection?.removeEventListener?.("ready", this.reconnected);
+    this.connection = undefined;
+    this.shownView = undefined;
     window.clearTimeout(this.refreshTimer);
     window.clearTimeout(this.gridRetry);
     this.resizer?.disconnect();
@@ -159,11 +170,14 @@ export class SailCastPanel extends LitElement {
     } else if (changed.has("hass") && this.started && this.languageNow() !== this.language) {
       // The user picked another language in their profile.
       this.language = this.languageNow();
-      void loadLanguage(this.language).then(() => {
-        this.requestUpdate();
-        void this.loadForecast();
-        void this.loadBriefing(true);
-      });
+      // A language that can't load reads in English, as one SailCast doesn't have.
+      void loadLanguage(this.language)
+        .catch(() => false)
+        .then(() => {
+          this.requestUpdate();
+          void this.loadForecast();
+          void this.loadBriefing(true);
+        });
     }
     this.applyPalette();
   }
@@ -173,7 +187,11 @@ export class SailCastPanel extends LitElement {
   }
 
   protected override updated(): void {
-    if (this.currentView() === "map" && this.spotId && this.gridSpot !== this.spotId) {
+    const view = this.currentView();
+    // Coming back to the wind map after it couldn't load tries it again.
+    const retry = view === "map" && this.shownView !== "map" && Boolean(this.gridError);
+    this.shownView = view;
+    if (view === "map" && this.spotId && (this.gridSpot !== this.spotId || retry)) {
       void this.loadGrid(this.spotId);
     }
     placeCalendar(this.renderRoot);
@@ -194,6 +212,10 @@ export class SailCastPanel extends LitElement {
     this.language = this.languageNow();
     this.api = new Api(hass.connection);
     this.unsubscribe = this.api.subscribe(() => this.scheduleRefresh());
+    // The subscription comes back by itself after a reconnect, but what
+    // changed in between, such as a restart, doesn't: read it all again.
+    this.connection = hass.connection;
+    this.connection.addEventListener?.("ready", this.reconnected);
     try {
       const [config, preferences] = await Promise.all([
         this.api.config(),
@@ -213,6 +235,8 @@ export class SailCastPanel extends LitElement {
     }
     await Promise.all([this.loadForecast(), this.loadPlanned(), this.loadBriefing(true)]);
   }
+
+  private reconnected = (): void => this.scheduleRefresh();
 
   private scheduleRefresh(): void {
     window.clearTimeout(this.refreshTimer);
@@ -261,7 +285,9 @@ export class SailCastPanel extends LitElement {
       const first = this.forecast === undefined || this.forecast.spot !== forecast.spot;
       this.forecast = forecast;
       this.forecastError = undefined;
-      if (first && this.day === undefined) this.day = this.firstDay(forecast);
+      if (first && this.dayDate === undefined) {
+        this.dayDate = forecast.days[this.firstDay(forecast)]?.date;
+      }
     } catch (err) {
       if (this.wanted !== wanted) return;
       this.forecast = undefined;
@@ -292,13 +318,16 @@ export class SailCastPanel extends LitElement {
     if (!api || !sailorId || !this.config?.ai) {
       this.briefing = undefined;
       this.briefingError = undefined;
+      this.briefingBusy = false;
       this.briefingFor = "";
       return;
     }
     const wanted = `${sailorId}|${this.language}`;
     if (this.briefingFor !== wanted) {
+      // Another sailor's briefing being written is no longer this one's.
       this.briefing = undefined;
       this.briefingError = undefined;
+      this.briefingBusy = false;
       this.briefingFor = wanted;
     }
     if (write) {
@@ -338,8 +367,7 @@ export class SailCastPanel extends LitElement {
       this.savePreferences({ spot: pick.spot, boat: pick.boat });
       await this.loadForecast();
     }
-    const index = this.forecast?.days.findIndex((day) => day.date === pick.date) ?? -1;
-    if (index >= 0) this.day = index;
+    if (this.forecast?.days.some((day) => day.date === pick.date)) this.dayDate = pick.date;
     if (this.currentView() !== "day") this.go("day");
   }
 
@@ -520,7 +548,7 @@ export class SailCastPanel extends LitElement {
 
   private actions: Actions = {
     openDay: (index) => {
-      this.day = index;
+      this.dayDate = this.forecast?.days[index]?.date ?? this.dayDate;
       if (this.currentView() !== "day") this.go("day");
     },
     openWindow: (day, number) => {
@@ -555,26 +583,13 @@ export class SailCastPanel extends LitElement {
           @closed=${this.closeDialog}
         ></sc-planned-dialog>`,
       ),
-    removePlanned: async (sail: PlannedSail) => {
-      try {
-        const result = await this.api!.removeFromCalendar(sail.id);
-        const calendar = this.config?.calendars.find((item) => item.entity_id === sail.calendar);
-        this.toast(
-          result.deleted
-            ? this.t("planned.removed", {
-                calendar: calendar ? `${calendar.name} (${calendar.via})` : sail.calendar,
-              })
-            : this.t("planned.stopped"),
-        );
-      } catch (err) {
-        this.toast(errorText(err));
-      }
-    },
     openAuto: (sailor) => {
-      if (!this.hass?.user?.is_admin) return;
+      const ctx = this.ctx();
+      const found = ctx?.config.sailors.find((item) => item.id === sailor);
+      if (!ctx || !found || !autoAccess(ctx, found)) return;
       this.openDialog(
         html`<sc-auto-dialog
-          .ctx=${this.ctx()}
+          .ctx=${ctx}
           .sailorId=${sailor}
           @closed=${this.closeDialog}
         ></sc-auto-dialog>`,
@@ -664,7 +679,7 @@ export class SailCastPanel extends LitElement {
       spot: config.spots.find((spot) => spot.id === this.spotId),
       sailor: config.sailors.find((sailor) => sailor.id === this.sailorId),
       boat: config.boats.find((boat) => boat.id === this.boatId),
-      day: this.day ?? 0,
+      day: dayIndex(this.forecast?.days ?? [], this.dayDate),
       admin: Boolean(hass.user?.is_admin),
       calendar: this.preferences?.calendar,
       briefing: this.briefing,

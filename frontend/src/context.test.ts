@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { allDay, dayAndDate, hoursText, type Ctx } from "./context";
+import {
+  allDay,
+  autoAccess,
+  canRemove,
+  dayAndDate,
+  dayIndex,
+  hoursText,
+  type Ctx,
+} from "./context";
 import { Formatter } from "./format";
 import { loadLanguage, localize } from "./localize";
 import { sailingTimes } from "./settings";
-import type { Day, HomeAssistant, Sailor } from "./types";
+import type { Day, HomeAssistant, PlannedSail, SailCastConfig, Sailor } from "./types";
 
 function ctx(language: string): Ctx {
   const hass = {
@@ -103,5 +111,84 @@ describe("sailingTimes", () => {
     expect(sailingTimes(ctx("en"), sailor)).toBe(
       "Mon, Wed: 5 PM to sunset · Weekends: 9 AM to 11 AM, 3 PM to 7 PM",
     );
+  });
+});
+
+describe("dayIndex", () => {
+  const days = ["2026-11-07", "2026-11-08", "2026-11-09"].map((date) => ({ date }) as Day);
+
+  it("finds the chosen date when the week has moved on at midnight", () => {
+    expect(dayIndex(days, "2026-11-08")).toBe(1);
+    // Sunday stays Sunday when Saturday drops off the front of the week.
+    expect(dayIndex(days.slice(1), "2026-11-08")).toBe(0);
+    expect(dayIndex(days.slice(1), "2026-11-09")).toBe(1);
+  });
+
+  it("opens on the first day for a date that has passed, or none", () => {
+    expect(dayIndex(days.slice(1), "2026-11-07")).toBe(0);
+    expect(dayIndex(days, undefined)).toBe(0);
+    expect(dayIndex([], "2026-11-07")).toBe(0);
+  });
+});
+
+describe("canRemove", () => {
+  const config = {
+    sailors: [
+      { id: "alex", user: "u-alex" },
+      { id: "sam", user: null },
+    ],
+    // The calendars the user can change.
+    calendars: [{ entity_id: "calendar.sailing" }],
+  } as unknown as SailCastConfig;
+
+  function as(user: string, admin: boolean): Ctx {
+    const context = ctx("en");
+    return {
+      ...context,
+      hass: { ...context.hass, user: { id: user, is_admin: admin } },
+      config,
+      admin,
+    } as Ctx;
+  }
+
+  const sail = (sailor: string, calendar = "calendar.sailing") =>
+    ({ sailor, calendar }) as PlannedSail;
+
+  it("lets a sailor take out their own sails, in calendars they can change", () => {
+    expect(canRemove(as("u-alex", false), sail("alex"))).toBe(true);
+    expect(canRemove(as("u-alex", false), sail("alex", "calendar.family"))).toBe(false);
+  });
+
+  it("keeps everyone else's sails from them", () => {
+    expect(canRemove(as("u-alex", false), sail("sam"))).toBe(false);
+    expect(canRemove(as("u-other", false), sail("alex"))).toBe(false);
+  });
+
+  it("lets an administrator take out any sail", () => {
+    expect(canRemove(as("u-admin", true), sail("sam", "calendar.gone"))).toBe(true);
+  });
+});
+
+describe("autoAccess", () => {
+  const on = { id: "alex", user: "u-alex", auto_calendar: { calendar: "calendar.sailing" } };
+  const off = { ...on, auto_calendar: null };
+
+  function as(user: string, admin: boolean): Ctx {
+    const context = ctx("en");
+    return {
+      ...context,
+      hass: { ...context.hass, user: { id: user, is_admin: admin } },
+      admin,
+    } as Ctx;
+  }
+
+  it("lets an administrator change anyone's", () => {
+    expect(autoAccess(as("u-admin", true), off as unknown as Sailor)).toBe("change");
+  });
+
+  it("lets the sailor's own user put back days while it's on", () => {
+    expect(autoAccess(as("u-alex", false), on as unknown as Sailor)).toBe("skipped");
+    expect(autoAccess(as("u-alex", false), off as unknown as Sailor)).toBeNull();
+    expect(autoAccess(as("u-other", false), on as unknown as Sailor)).toBeNull();
   });
 });

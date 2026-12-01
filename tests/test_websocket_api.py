@@ -219,6 +219,16 @@ async def test_preferences(
         "sailor": "sailor_sam",
     }
 
+    # Only the preferences there are, each a short text.
+    response = await send("preferences/set", calendar="calendar." + "x" * 300)
+    assert response["error"]["code"] == "invalid_format"
+    response = await send("preferences/set", colour="blue")
+    assert response["error"]["code"] == "invalid_format"
+    assert (await send("preferences/get"))["result"] == {
+        "spot": "spot_river",
+        "sailor": "sailor_sam",
+    }
+
 
 async def test_save_boat(
     hass: HomeAssistant, loaded: MockConfigEntry, send: Send
@@ -379,6 +389,77 @@ async def test_save_spot(
         "settings/save", kind="spot", name="Bad", data=data | {"water_type": "pond"}
     )
     assert response["error"]["code"] == "invalid_format"
+
+
+async def test_save_spot_with_lightning_sensor(
+    hass: HomeAssistant, loaded: MockConfigEntry, send: Send
+) -> None:
+    """A spot takes a lightning sensor, which must be a sensor."""
+    data = {
+        "latitude": HARBOR_POINT[0],
+        "longitude": HARBOR_POINT[1],
+        "radius": 12_000,
+        "water_type": "open_coast",
+    }
+    response = await send(
+        "settings/save",
+        kind="spot",
+        name="Stormy",
+        data=data | {"sensors": {"lightning": "binary_sensor.lightning"}},
+    )
+    assert response["result"] == {"errors": {"sensors": "invalid_sensor"}}
+    result = (
+        await send(
+            "settings/save",
+            kind="spot",
+            name="Stormy",
+            data=data | {"sensors": {"lightning": "sensor.lightning_distance"}},
+        )
+    )["result"]
+    await hass.async_block_till_done()
+    saved = loaded.subentries[result["profile"]].data
+    assert saved["sensors"] == {"lightning": "sensor.lightning_distance"}
+
+
+async def test_spot_sources_checked(
+    hass: HomeAssistant, loaded: MockConfigEntry, send: Send
+) -> None:
+    """Sources have to look like the suggested ones.
+
+    A tide station with an unknown prefix would stop every spot's tides.
+    """
+    data = {
+        "latitude": HARBOR_POINT[0],
+        "longitude": HARBOR_POINT[1],
+        "radius": 12_000,
+        "water_type": "open_coast",
+    }
+    for number, sources in enumerate(
+        (
+            {"tide_station": "rws:harlingen.waddenzee", "marine_zone": "meteoalarm"},
+            {"tide_station": "worldtides", "marine_zone": "nws"},
+            {
+                "tide_station": "chs:5cebf1de3d0f4a073c4bb94c",
+                "marine_zone": "eccc:m0000144/Western Lake Ontario",
+            },
+            {"current_station": "PCT0056_1", "buoy": "SDBC1", "airport": "KSAN"},
+        )
+    ):
+        result = await send(
+            "settings/save", kind="spot", name=f"Fine {number}", data=data | sources
+        )
+        assert "errors" not in result["result"], sources
+    await hass.async_block_till_done()
+
+    bad = {
+        "tide_station": "x:y",
+        "current_station": "PCT0056_one",
+        "marine_zone": "nws:somewhere",
+        "buoy": "46258 ",
+        "airport": "K/SAN",
+    }
+    result = await send("settings/save", kind="spot", name="Bad", data=data | bad)
+    assert result["result"] == {"errors": dict.fromkeys(bad, "invalid_source")}
 
 
 async def test_settings_for_administrators_only(
@@ -688,6 +769,67 @@ async def test_skipped_days(
     assert store.skipped("sailor_alex") == {datetime(2026, 11, 8, tzinfo=UTC).date()}
 
 
+async def test_skipped_days_checked(
+    hass: HomeAssistant, loaded: MockConfigEntry, send: Send
+) -> None:
+    """Only a sailor's days, as far ahead as automatic adding reaches, are kept.
+
+    It's Monday, Nov 2, and automatic adding reaches Sunday, Nov 8. Days
+    that have passed are dropped.
+    """
+    store = hass.data[DATA_STORE]
+    response = await send("planned/skipped", sailor="spot_river", days=["2026-11-07"])
+    assert response["error"]["code"] == "not_found"
+    assert store.skipped("spot_river") == set()
+    response = await send("planned/skipped", sailor="sailor_alex", days=["2026-11-09"])
+    assert response["error"]["code"] == "invalid_format"
+    response = await send(
+        "planned/skipped", sailor="sailor_alex", days=["2026-11-07"] * 15
+    )
+    assert response["error"]["code"] == "invalid_format"
+    assert store.skipped("sailor_alex") == set()
+
+    result = await send(
+        "planned/skipped", sailor="sailor_alex", days=["2026-11-01", "2026-11-08"]
+    )
+    assert result["result"] == ["2026-11-08"]
+
+
+async def test_skipped_days_by_their_sailor(
+    hass: HomeAssistant,
+    loaded: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    hass_read_only_access_token: str,
+    hass_read_only_user: User,
+) -> None:
+    """Other users can put back days their own sailor took out, as they took them out.
+
+    They can't take other days out this way, or touch other sailors' days.
+    """
+    store = hass.data[DATA_STORE]
+    saturday, sunday = date(2026, 11, 7), date(2026, 11, 8)
+    store.skip("sailor_alex", saturday)
+    store.skip("sailor_alex", sunday)
+    send = _sender(await hass_ws_client(hass, hass_read_only_access_token))
+    response = await send("planned/skipped", sailor="sailor_alex", days=[])
+    assert response["error"]["code"] == "unauthorized"
+
+    subentry = loaded.subentries["sailor_alex"]
+    hass.config_entries.async_update_subentry(
+        loaded, subentry, data={**subentry.data, "user": hass_read_only_user.id}
+    )
+    await hass.async_block_till_done()
+    response = await send(
+        "planned/skipped", sailor="sailor_alex", days=["2026-11-06", "2026-11-08"]
+    )
+    assert response["error"]["code"] == "unauthorized"
+    response = await send("planned/skipped", sailor="sailor_alex", days=["2026-11-08"])
+    assert response["result"] == ["2026-11-08"]
+    assert store.skipped("sailor_alex") == {sunday}
+    response = await send("planned/skipped", sailor="sailor_sam", days=[])
+    assert response["error"]["code"] == "unauthorized"
+
+
 async def test_hours_for_a_date(
     hass: HomeAssistant,
     loaded: MockConfigEntry,
@@ -769,6 +911,13 @@ async def test_hours_for_a_date(
     assert response["error"]["code"] == "invalid_format"
     response = await send("hours", sailor="sailor_gone", date="2026-11-07", hours="off")
     assert response["error"]["code"] == "not_found"
+    # Up to a year ahead, so only so many dates can be kept.
+    response = await send("hours", sailor="sailor_alex", date="2027-11-03", hours="off")
+    assert response["result"] == {"date": "2027-11-03"}
+    response = await send("hours", sailor="sailor_alex", date="2027-11-04", hours="off")
+    assert response["error"]["code"] == "invalid_format"
+    response = await send("hours", sailor="sailor_alex", date="9999-12-31", hours="off")
+    assert response["error"]["code"] == "invalid_format"
 
 
 async def test_hours_for_a_date_by_their_sailor(

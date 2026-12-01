@@ -79,7 +79,11 @@
                 "gust": "Byar",
                 "wind_direction": "Vindriktning",
                 "temperature": "Lufttemperatur",
-                "water_temperature": "Vattentemperatur"
+                "water_temperature": "Vattentemperatur",
+                "lightning": "Blixtavstånd"
+              },
+              "data_description": {
+                "lightning": "Avståndet till det senaste blixtnedslaget, till exempel från Blitzortung eller en Tempest- eller Ecowitt-station. Ett nedslag inom 10 engelska mil (16 km) gör varje timme farlig, för alla båtar, tills 30 minuter efter nedslaget."
               }
             }
           }
@@ -497,6 +501,10 @@
       "title": "Strömstationen {station} svarar inte",
       "description": "{provider} har inte lämnat några prognoser för strömstationen {station} på ett dygn. {spots} använder de prognoser som SailCast sparade tidigare, så länge de fortfarande täcker veckan. Om felet består kan du redigera {spots} i SailCasts inställningar och välja en annan station, eller ingen."
     },
+    "failing_marine": {
+      "title": "Vågprognoserna uteblir",
+      "description": "Open-Meteo har inte lämnat några vågprognoser för {spots} på ett halvt dygn. SailCast använder den vågprognos som redan finns så länge den räcker, och bedömer timmar med okänd våghöjd som ”försiktighet” eller sämre. Open-Meteo brukar komma tillbaka av sig självt. Om inte, kontrollera att Home Assistant kan nå marine-api.open-meteo.com."
+    },
     "budget_low": {
       "title": "De kostnadsfria anropen till Open-Meteo håller på att ta slut",
       "description": "SailCast har använt {calls} av de 10 000 kostnadsfria anropen till Open-Meteo i dag, så prognosen uppdateras nu var tredje timme i stället för varje timme, och vindkartan pausas till i morgon. Allt annat på samma internetanslutning delar på kvoten. Räkningen börjar om vid midnatt UTC."
@@ -507,7 +515,7 @@
     },
     "worldtides_key_rejected": {
       "title": "WorldTides nekade SailCasts nyckel",
-      "description": "WorldTides svarade: ”{error}”. Kontrollera nyckeln i SailCasts alternativ (Inställningar → Enheter och tjänster → SailCast → Konfigurera) och krediterna på ditt konto på worldtides.info. Till dess använder {spots} de tidvattenprognoser som SailCast har sparat, så länge de räcker."
+      "description": "WorldTides svarade: ”{error}”. Kontrollera nyckeln i SailCasts alternativ (Inställningar → Enheter och tjänster → SailCast → Konfigurera) och krediterna på ditt konto på worldtides.info. SailCast frågar WorldTides igen var sjätte timme, och direkt när du ändrar nyckeln. Till dess använder {spots} de tidvattenprognoser som SailCast har sparat, så länge de räcker."
     }
   },
   "options": {

@@ -16,10 +16,11 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
+from urllib.parse import quote
 
 import aiohttp
 
-from . import ProviderError, Station, TideEvent, Tides, fetch_json
+from . import ProviderError, Station, TideEvent, Tides, fetch_json, finite, parse_time
 
 API: Final = "https://api-iwls.dfo-mpo.gc.ca/api/v1"
 PREFIX: Final = "chs"
@@ -63,7 +64,7 @@ async def async_get_tides(
         "from": _time(begin),
         "to": _time(begin + timedelta(days=DAYS)),
     }
-    url = f"{API}/stations/{station_id}/data"
+    url = f"{API}/stations/{quote(station_id, safe='')}/data"
     extremes = await fetch_json(session, url, {"time-series-code": "wlp-hilo"} | period)
     hourly = await fetch_json(
         session,
@@ -87,18 +88,21 @@ def parse_stations(payload: Any) -> list[Station]:
             for item in payload
             if any(series.get("code") == "wlp-hilo" for series in item["timeSeries"])
         ]
-    except (KeyError, TypeError, ValueError) as err:
+    except (AttributeError, KeyError, TypeError, ValueError) as err:
         raise ProviderError(f"Unexpected CHS station list: {err}") from err
 
 
 def parse_tides(extremes: Any, hourly: Any, station: str) -> Tides:
-    """Read highs and lows, telling them apart by their neighbors."""
+    """Read highs and lows, telling them apart by their neighbors.
+
+    A NaN or infinite height is missing, and left out.
+    """
     try:
         points = [
-            (_parse_time(item["eventDate"]), float(item["value"])) for item in extremes
+            (when, height) for when, height in _heights(extremes) if height is not None
         ]
         heights = tuple(
-            (_parse_time(item["eventDate"]), float(item["value"])) for item in hourly
+            (when, height) for when, height in _heights(hourly) if height is not None
         )
     except (KeyError, TypeError, ValueError) as err:
         raise ProviderError(f"Unexpected tides for {station}: {err}") from err
@@ -121,5 +125,8 @@ def _time(when: datetime) -> str:
     return when.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _parse_time(value: str) -> datetime:
-    return datetime.fromisoformat(value).astimezone(UTC)
+def _heights(payload: Any) -> list[tuple[datetime, float | None]]:
+    return [
+        (parse_time(item["eventDate"]).astimezone(UTC), finite(item["value"]))
+        for item in payload
+    ]

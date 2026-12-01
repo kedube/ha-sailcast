@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from itertools import product
 import math
+from random import Random
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -57,6 +58,7 @@ def hour(wind: float, gust: float | None = None, **values: Any) -> Hour:
         "wind_direction": 270.0,
         "temperature": 18.0,
         "visibility": 20_000.0,
+        "wave_height": 0.1,
     }
     return Hour(**(defaults | values))
 
@@ -204,6 +206,18 @@ def test_windows_end_at_sunset() -> None:
     assert [(w.start, w.end) for w in windows] == [(sunrise, sunset)]
 
 
+def test_windows_cut_short_by_the_sun_still_last_two_hours() -> None:
+    """Two hours cut short at sunrise or sunset aren't a window any more."""
+    sunrise = DAY + timedelta(hours=7, minutes=29)
+    sunset = DAY + timedelta(hours=9, minutes=31)
+    # 7:29 to 9:00, and 8:00 to 9:31, are each an hour and a half.
+    assert find_windows(slots(80, 80, start=7), sunrise, sunset) == []
+    assert find_windows(slots(80, 80, start=8), sunrise, sunset) == []
+    # Three hours cut short still make two.
+    windows = find_windows(slots(80, 80, 80, start=7), sunrise, sunset)
+    assert [(w.start, w.end, w.hours) for w in windows] == [(sunrise, sunset, 3)]
+
+
 def test_best_window() -> None:
     """The best window has the highest average, or is longer if they're close."""
     short = Window(DAY, DAY + timedelta(hours=2), 80.2, 2)
@@ -311,8 +325,48 @@ def test_comfort_narrows_the_ideal_wind() -> None:
     """A sailor's own range can narrow the boat's, never widen it."""
     assert ideal_wind(K, INT, Comfort(ideal_low=9, ideal_high=12)) == (9, 12)
     assert ideal_wind(K, BEG, Comfort(ideal_low=4, ideal_high=20)) == (7, 10)
-    # A range wholly above a beginner's 10 kt limit is ignored.
-    assert ideal_wind(K, BEG, Comfort(ideal_low=12)) == (7, 10)
+    # A range starting above a beginner's 10 kt limit still sets the light-air
+    # end, which every level shares, so every hour within the limit is light.
+    assert ideal_wind(K, BEG, Comfort(ideal_low=12)) == (12, 10)
+    assert ideal_wind(K, INT, Comfort(ideal_low=12)) == (12, 16)
+    # A range that doesn't overlap the boat's is ignored.
+    assert ideal_wind(K, INT, Comfort(ideal_low=20, ideal_high=25)) == (7, 16)
+
+
+def test_comfort_never_lets_a_higher_level_score_lower() -> None:
+    """With any comfort settings, a higher level never scores or rates worse."""
+    # Seeded, so it fails the same way every time; not for security.
+    random = Random(7)  # noqa: S311
+    for _ in range(3000):
+        low = random.choice([None, random.uniform(0, 20)])
+        comfort = Comfort(
+            ideal_low=low,
+            ideal_high=random.choice([None, random.uniform(low or 0, 40)]),
+            coldest=random.choice([None, random.uniform(-20, 35)]),
+            rain=random.choice(list(RainTolerance)),
+        )
+        wind = random.uniform(0, 30)
+        conditions = hour(
+            wind,
+            wind + random.uniform(0, 14),
+            wave_height=random.uniform(0, 1.5),
+            rain_chance=random.uniform(0, 100),
+            temperature=random.uniform(-5, 30),
+        )
+        for size in SizeClass:
+            ratings = [rate(conditions, size, skill) for skill in (BEG, INT, ADV)]
+            levels = [rating.level for rating in ratings]
+            scores = [
+                score(conditions, size, skill, rating, comfort)
+                for skill, rating in zip((BEG, INT, ADV), ratings, strict=True)
+            ]
+            assert levels == sorted(levels, reverse=True), (conditions, size)
+            assert scores == sorted(scores), (conditions, size, comfort)
+    # The case that found it: a beginner's range ignored, an intermediate's not.
+    light = hour(8)
+    assert [
+        score(light, D, skill, GOOD, Comfort(ideal_low=12)) for skill in (BEG, INT)
+    ] == [36, 36]
 
 
 def test_comfort_changes_scores() -> None:

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { Formatter } from "./format";
+import { Formatter, KM_PER_MILE } from "./format";
 import { localize } from "./localize";
 import {
   adviceText,
   ageText,
   datumText,
+  distanceText,
   eventText,
   reasonsText,
   reasonText,
@@ -62,6 +63,34 @@ describe("reasonText", () => {
     expect(reasonText(us, t, reason("wind_over_limit", { wind: 12.6, limit: 10 }))).toBe(
       "wind 13 kt, over your 10 kt limit",
     );
+  });
+
+  it("says how far away lightning struck, and that the waves aren't known", () => {
+    const asked: [string, Record<string, string | number> | undefined][] = [];
+    const record = (key: string, values?: Record<string, string | number>) => {
+      if (key.startsWith("reason.")) asked.push([key, values]);
+      return t(key, values);
+    };
+    reasonText(us, record, reason("lightning", { distance: 9.7 }));
+    reasonText(metric, record, reason("lightning", { distance: 9.7 }));
+    reasonText(us, record, reason("lightning"));
+    reasonText(us, record, reason("waves_unknown"));
+    expect(asked).toEqual([
+      ["reason.lightning", { distance: "6 mi" }],
+      ["reason.lightning", { distance: "10 km" }],
+      ["reason.lightning", {}],
+      ["reason.waves_unknown", undefined],
+    ]);
+  });
+});
+
+describe("distanceText", () => {
+  it("gives a distance in km in the user's units, as the lightning hint does", () => {
+    expect(distanceText(us, t, 10 * KM_PER_MILE)).toBe("10 mi");
+    expect(distanceText(metric, t, 10 * KM_PER_MILE)).toBe("16 km");
+    expect(
+      t("spot.lightning_hint", { distance: distanceText(metric, t, 10 * KM_PER_MILE) }),
+    ).toContain("A strike within 16 km makes every hour dangerous");
   });
 });
 

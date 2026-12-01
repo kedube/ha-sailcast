@@ -79,7 +79,11 @@
                 "gust": "Nárazy větru",
                 "wind_direction": "Směr větru",
                 "temperature": "Teplota vzduchu",
-                "water_temperature": "Teplota vody"
+                "water_temperature": "Teplota vody",
+                "lightning": "Vzdálenost blesku"
+              },
+              "data_description": {
+                "lightning": "Vzdálenost k poslednímu úderu blesku, například z Blitzortung nebo ze stanice Tempest či Ecowitt. Úder blesku do vzdálenosti 10 mil (16 km) činí každou hodinu nebezpečnou pro každou loď, a to až do 30 minut po úderu."
               }
             }
           }
@@ -497,6 +501,10 @@
       "title": "Stanice proudů {station} neodpovídá",
       "description": "{provider} už den nevrací předpovědi pro stanici proudů {station}. Dotčená místa ({spots}) používají předpovědi, které SailCast uložil dříve, dokud ještě pokrývají týden. Pokud selhání potrvá, upravte tato místa ({spots}) v nastavení SailCast a vyberte jinou stanici, nebo žádnou."
     },
+    "failing_marine": {
+      "title": "Předpovědi vln nepřicházejí",
+      "description": "Open-Meteo už půl dne nevrací předpovědi vln pro dotčená místa ({spots}). SailCast používá předpověď vln, kterou už má, dokud vystačí, a hodiny, pro které výška vln není známá, hodnotí jako „opatrně“ nebo hůř. Open-Meteo se obvykle obnoví samo. Pokud ne, zkontrolujte, zda se Home Assistant může připojit k marine-api.open-meteo.com."
+    },
     "budget_low": {
       "title": "Docházejí bezplatná volání Open-Meteo",
       "description": "SailCast dnes využil {calls} z 10 000 bezplatných volání Open-Meteo, takže teď aktualizuje předpověď každé tři hodiny místo každou hodinu a mapa větru se do zítřka pozastaví. Tento limit sdílí i vše ostatní na stejném internetovém připojení. Počítadlo se vynuluje o půlnoci UTC."
@@ -507,7 +515,7 @@
     },
     "worldtides_key_rejected": {
       "title": "Služba WorldTides odmítla klíč SailCast",
-      "description": "Služba WorldTides odpověděla: „{error}“. Zkontrolujte klíč v možnostech SailCast (Nastavení → Zařízení a služby → SailCast → Nastavit) a kredity svého účtu na worldtides.info. Do té doby dotčená místa ({spots}) používají předpovědi přílivu a odlivu, které SailCast uložil, dokud vystačí."
+      "description": "Služba WorldTides odpověděla: „{error}“. Zkontrolujte klíč v možnostech SailCast (Nastavení → Zařízení a služby → SailCast → Nastavit) a kredity svého účtu na worldtides.info. SailCast se služby WorldTides znovu zeptá každých 6 hodin a hned, jakmile klíč změníte. Do té doby dotčená místa ({spots}) používají předpovědi přílivu a odlivu, které SailCast uložil, dokud vystačí."
     }
   },
   "options": {

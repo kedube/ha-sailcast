@@ -20,7 +20,17 @@ import {
   sourceText,
 } from "./text";
 import type { Day, Hour, Level } from "./types";
-import { addIcon, addText, chip, hoursOf, isPast, SIZES, smoothPath, warningSource } from "./week";
+import {
+  addIcon,
+  addText,
+  chip,
+  hoursOf,
+  isPast,
+  sinceMidnight,
+  SIZES,
+  smoothPath,
+  warningSource,
+} from "./week";
 import { windColor } from "./wind-field";
 
 const ADVICE_ICONS: Record<string, IconName> = {
@@ -28,6 +38,7 @@ const ADVICE_ICONS: Record<string, IconName> = {
   beach: "beach",
   current: "current",
   flag: "flag",
+  lightning: "lightning",
   rain: "rain",
   sail: "sail",
   sunset: "sunset",
@@ -364,9 +375,12 @@ function windChart(ctx: Ctx, day: Day, hours: Hour[], width: number): TemplateRe
       (hour) =>
         svg`<g transform="translate(${x(at(hour)).toFixed(1)},${frame.top - 8}) rotate(${(hour.direction + 180) % 360})"><path d="M0,-6 L-4,2 L-1.3,2 L-1.3,6 L1.3,6 L1.3,2 L4,2 Z" fill="var(--sc-fg2)"></path></g>`,
     );
+  // A window to midnight runs to the chart's end, at 24 rather than the next day's 0.
+  const from = best ? Math.max(0, sinceMidnight(best.start, day.date, zone)) : 0;
+  const until = best ? Math.min(23, sinceMidnight(best.end, day.date, zone)) : 0;
   const window = best
-    ? svg`<rect x=${x(localHours(best.start, zone))} y=${frame.top} width=${Math.max(0, x(localHours(best.end, zone)) - x(localHours(best.start, zone)))} height=${frame.height - frame.top - frame.bottom} fill="var(--sc-window)"></rect>
-      <text class="ax-strong" x=${x(localHours(best.start, zone))} y=${frame.top - 20} dx="2">${t("day.best", { span: fmt.span(best.start, best.end) })}</text>`
+    ? svg`<rect x=${x(from)} y=${frame.top} width=${Math.max(0, x(until) - x(from))} height=${frame.height - frame.top - frame.bottom} fill="var(--sc-window)"></rect>
+      <text class="ax-strong" x=${x(from)} y=${frame.top - 20} dx="2">${t("day.best", { span: fmt.span(best.start, best.end) })}</text>`
     : svg``;
   const readout = (hour: Hour): TemplateResult => {
     const values = models(hour);

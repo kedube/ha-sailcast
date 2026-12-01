@@ -8,10 +8,16 @@ already scaled to the 10 m that forecasts give (see providers/ndbc.py). Each
 field expires on its own and comes from the best source that has it: your
 sensors, then the buoy, then the airport. Without a gust reading, gusts move
 with the wind. A reading can raise wind, gusts and waves any amount, but
-lower them by at most a quarter.
+lower them by at most a quarter; it can shorten the wave period any amount,
+but lengthen it by at most a quarter, since longer waves are gentler.
 
-A measured visibility replaces the forecast's for the hour under way. Only a
-measured visibility can make an hour dangerous.
+A visibility measured on the water, by your sensors or the buoy, replaces
+the forecast's for the hour under way. An airport is often on land, where it
+can be clear while fog lies on the water, so its reading can only lower the
+forecast's. Only a measured visibility can make an hour dangerous.
+
+A lightning sensor's nearest strike makes the hours until 30 minutes after it
+dangerous, when it's within 10 miles (see `lightning`).
 """
 
 from __future__ import annotations
@@ -25,6 +31,7 @@ import statistics
 from typing import TYPE_CHECKING, Any, Final
 
 from .geo import mean_direction
+from .limits import LIGHTNING_CLEAR, LIGHTNING_DISTANCE
 from .providers import Reading, Readings
 
 if TYPE_CHECKING:
@@ -37,6 +44,9 @@ FADE: Final = timedelta(hours=6)
 # one. Day-ahead wind is off by about 2.5 kt on average, and a real drop of
 # more than a quarter is rare. Readings can raise them any amount.
 MAX_DROP: Final = 0.25
+# A reading can shorten the wave period, which makes waves steeper, by any
+# amount, but not below this (s) unless the forecast's is already shorter.
+SHORTEST_PERIOD: Final = 1.0
 # A reading a little ahead of the clock still counts.
 AHEAD: Final = timedelta(minutes=10)
 # Wind directions mean little in lighter air than this (kt).
@@ -55,7 +65,7 @@ FIELDS: Final = {
     "water_temperature": (timedelta(hours=6), (SENSORS, BUOY)),
     "wave_height": (timedelta(hours=3), (BUOY,)),
     "wave_period": (timedelta(hours=3), (BUOY,)),
-    "visibility": (timedelta(hours=2), (AIRPORT, BUOY)),
+    "visibility": (timedelta(hours=2), (SENSORS, BUOY, AIRPORT)),
 }
 # The fields that nudge the forecast, and the forecast variable each matches.
 WEATHER: Final = {
@@ -66,6 +76,7 @@ WEATHER: Final = {
 }
 SEA: Final = {
     "wave_height": "wave_height",
+    "wave_period": "wave_period",
     "water_temperature": "sea_surface_temperature",
 }
 
@@ -105,6 +116,14 @@ class Adjustment:
             "time": self.time.isoformat(),
             "difference": self.difference,
         }
+
+
+@dataclass(frozen=True, slots=True)
+class Strike:
+    """The nearest lightning strike a sensor reports: how far away (km), and when."""
+
+    distance: float
+    time: datetime
 
 
 def latest(
@@ -169,11 +188,60 @@ def nudge(
         if {"wind", "gust"} & set(row.get("adjusted", ())):
             row["gust"] = max(row["gust"], row["wind"])
     if "visibility" in chosen:
-        reading = chosen["visibility"][1]
-        for row in rows:
-            if row["start"] <= now < row["start"] + HOUR:
-                row.update(visibility=reading.value, visibility_measured=True)
+        _measure_visibility(rows, *chosen["visibility"], now)
     return tuple(adjustments)
+
+
+def _measure_visibility(
+    rows: Sequence[MutableMapping[str, Any]],
+    observation: Observation,
+    reading: Reading,
+    now: datetime,
+) -> None:
+    """Put a measured visibility in the hour under way.
+
+    An airport's clear air says nothing about fog on the water, so its
+    reading only counts when it's lower than the forecast's.
+    """
+    for row in rows:
+        if not row["start"] <= now < row["start"] + HOUR:
+            continue
+        forecast_visibility = row.get("visibility")
+        if (
+            observation.kind == AIRPORT
+            and forecast_visibility is not None
+            and forecast_visibility <= reading.value
+        ):
+            continue
+        row.update(visibility=reading.value, visibility_measured=True)
+
+
+def lightning(
+    rows: Sequence[MutableMapping[str, Any]], strike: Strike | None, now: datetime
+) -> None:
+    """Mark the hours a lightning strike makes dangerous.
+
+    A strike within 10 statute miles (LIGHTNING_DISTANCE, in km) marks each
+    hour from the one under way until 30 minutes after the strike with its
+    distance, and the rating makes those hours dangerous for every boat at
+    every skill level. A strike further away, or a distance that isn't a
+    number, marks nothing. A strike time ahead of the clock counts as now.
+    """
+    if (
+        strike is None
+        or not math.isfinite(strike.distance)
+        or strike.distance > LIGHTNING_DISTANCE
+    ):
+        return
+    until = min(strike.time, now) + LIGHTNING_CLEAR
+    if until <= now:
+        return
+    for row in rows:
+        if row["start"] < until and row["start"] + HOUR > now:
+            nearest = row.get("lightning")
+            row["lightning"] = (
+                strike.distance if nearest is None else min(nearest, strike.distance)
+            )
 
 
 def _spread(
@@ -197,6 +265,8 @@ def _spread(
             row[key] = (value + shift) % 360
         elif key in ("wind", "gust", "wave_height"):
             row[key] = _lowered(value, shift)
+        elif key == "wave_period":
+            row[key] = _lengthened(value, shift)
         else:
             row[key] = value + shift
         if key == "wind":
@@ -211,6 +281,15 @@ def _spread(
 def _lowered(value: float, shift: float) -> float:
     """Return a forecast moved by a shift, but never down by more than MAX_DROP."""
     return max(value * (1 - MAX_DROP), value + shift)
+
+
+def _lengthened(value: float, shift: float) -> float:
+    """Return a wave period moved by a shift, but never longer by more than MAX_DROP.
+
+    Shorter waves are steeper, so a reading can shorten it any amount, down
+    to SHORTEST_PERIOD.
+    """
+    return min(value * (1 + MAX_DROP), max(value + shift, min(value, SHORTEST_PERIOD)))
 
 
 def _expected(
@@ -267,10 +346,7 @@ def _nearest(
 
 
 def _direction(forecast: Forecast, index: int) -> float | None:
-    values = forecast.at(WEATHER["wind_direction"], index)
-    if all(value is None for value in values):
-        return None
-    return mean_direction(values)
+    return mean_direction(forecast.at(WEATHER["wind_direction"], index))
 
 
 def _middle(values: Sequence[float | None]) -> float | None:

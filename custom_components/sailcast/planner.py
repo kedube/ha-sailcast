@@ -4,9 +4,12 @@ Windows go into a calendar that accepts new events, such as Local Calendar,
 Google Calendar or CalDAV, one at a time from the panel or automatically.
 Automatic adding puts each chosen day's best window in, at most one a day for
 each sailor, and keeps it in step with the forecast: it moves the event when
-the window shifts by 30 minutes or more and takes it out when the window goes
-away. From 6 PM the evening before, it leaves the event alone and warns
-instead. A day someone takes an automatic event out of isn't added again.
+the window shifts by 30 minutes or more or the sailor's usual boat changes,
+and takes it out when the window goes away or the day is no longer chosen.
+A day without a forecast yet, such as while the forecast can't be fetched,
+is left as it is. From 6 PM the evening before, it leaves the event alone
+and warns instead. A day someone takes an automatic event out of isn't added
+again.
 
 Every planned sail is watched. When its forecast gets worse (any hour below
 good, or the score under 60), SailCast posts a notification and fires a
@@ -20,8 +23,8 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Sequence
-from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from dataclasses import dataclass, replace
+from datetime import date, datetime, time, timedelta, tzinfo
 import logging
 import statistics
 from typing import TYPE_CHECKING, Any, Final
@@ -230,25 +233,27 @@ class Planner:
         return deleted
 
     async def async_sync(self) -> None:
-        """Keep automatic events in step and check every sail's forecast."""
+        """Keep automatic events in step and check every sail's forecast.
+
+        A calendar that fails, whatever the error, is logged and passed over,
+        so the other sailors' events and the watching go on.
+        """
         wording = await Wording.async_load(self.hass)
         async with self.store.lock:
             now = dt_util.utcnow()
             changed = await self._async_forget_stale(now)
             for sailor in self.profiles.sailors.values():
-                if sailor.auto_calendar and sailor.boats:
-                    try:
-                        changed |= await self._async_sync_auto(
-                            sailor, sailor.auto_calendar, now, wording
-                        )
-                    except HomeAssistantError as err:
-                        # Some days may have changed before it failed.
-                        changed = True
-                        _LOGGER.warning(
-                            "Couldn't update %s's automatic calendar: %s",
-                            sailor.name,
-                            err,
-                        )
+                try:
+                    changed |= await self._async_sync_auto(sailor, now, wording)
+                except Exception as err:
+                    # Some days may have changed before it failed.
+                    changed = True
+                    _LOGGER.warning(
+                        "Couldn't update %s's automatic calendar: %s",
+                        sailor.name,
+                        err,
+                        exc_info=not isinstance(err, HomeAssistantError),
+                    )
             changed |= self._watch(now, wording)
         if changed:
             self._async_signal()
@@ -284,20 +289,36 @@ class Planner:
         return bool(gone)
 
     async def _async_sync_auto(
-        self, sailor: Sailor, auto: AutoCalendar, now: datetime, wording: Wording
+        self, sailor: Sailor, now: datetime, wording: Wording
     ) -> bool:
-        """Add, move or take out a sailor's automatic events."""
-        entity = calendar_entity(self.hass, auto.calendar)
-        if entity is None or not supports(entity, CalendarEntityFeature.CREATE_EVENT):
-            return False
+        """Add, move or take out a sailor's automatic events.
+
+        Events on days no longer chosen go first. A chosen day without a
+        forecast for every spot is left as it is, since its best window
+        can't be told.
+        """
+        auto = sailor.auto_calendar if sailor.boats else None
         zone = dt_util.get_default_time_zone()
         today = now.astimezone(zone).date()
-        changed = False
-        for offset in range(auto.ahead + 1):
-            day = today + timedelta(days=offset)
-            if WEEKDAYS[day.weekday()] not in auto.days or day in self.store.skipped(
-                sailor.id
-            ):
+        chosen = (
+            {
+                day
+                for day in (
+                    today + timedelta(days=offset) for offset in range(auto.ahead + 1)
+                )
+                if WEEKDAYS[day.weekday()] in auto.days
+            }
+            if auto
+            else set()
+        )
+        changed = await self._async_take_out_unchosen(sailor, chosen, now, zone)
+        if auto is None:
+            return changed
+        entity = calendar_entity(self.hass, auto.calendar)
+        if entity is None or not supports(entity, CalendarEntityFeature.CREATE_EVENT):
+            return changed
+        for day in sorted(chosen - self.store.skipped(sailor.id)):
+            if not self._covered(sailor, auto, day):
                 continue
             best = self._best_window(sailor, auto, day, now)
             existing = next(
@@ -342,8 +363,11 @@ class Planner:
                 self._async_dismiss(existing)
                 changed = True
                 continue
-            frozen = now >= datetime.combine(day - timedelta(days=1), FREEZE_AT, zone)
-            if frozen or existing.start <= now or existing.calendar != auto.calendar:
+            if (
+                _frozen(day, now, zone)
+                or existing.start <= now
+                or existing.calendar != auto.calendar
+            ):
                 # Leave it alone; watching warns if its forecast gets worse.
                 continue
             if best is None:
@@ -355,15 +379,61 @@ class Planner:
                     changed = True
                 continue
             spot, window = best
+            boat = sailor.boats[0]
             if (
                 spot != existing.spot
+                or boat != existing.boat
                 or abs(window.start - existing.start) >= MOVE_AFTER
                 or abs(window.end - existing.end) >= MOVE_AFTER
             ):
                 changed |= await self._async_move(
-                    entity, existing, spot, window, wording
+                    entity, existing, spot, window, wording, boat=boat
                 )
         return changed
+
+    async def _async_take_out_unchosen(
+        self, sailor: Sailor, chosen: set[date], now: datetime, zone: tzinfo
+    ) -> bool:
+        """Take out a sailor's automatic events on days no longer chosen.
+
+        That's a day left out, fewer days ahead, or automatic adding turned
+        off. Events that have started, or whose day is frozen from 6 PM the
+        evening before, stay and are still watched, and so are events their
+        calendar can't delete.
+        """
+        changed = False
+        for sail in self.store.planned:
+            if not sail.auto or sail.sailor != sailor.id:
+                continue
+            day = self._local_date(sail.start)
+            if day in chosen or sail.start <= now or _frozen(day, now, zone):
+                continue
+            if await self._async_delete_event(sail):
+                self.store.remove(sail.id)
+                self._async_dismiss(sail)
+                changed = True
+        return changed
+
+    def _covered(self, sailor: Sailor, auto: AutoCalendar, day: date) -> bool:
+        """Return whether every spot has a full forecast for a day, waves too.
+
+        Without one, as when the forecast couldn't be fetched after a restart,
+        no window doesn't mean the day's window went away. Hours whose waves
+        aren't known are at best caution, so they make no window either: the
+        wave forecast failing, or a lake's shoreline not measured yet, mustn't
+        take events out.
+        """
+        results = self.results.data
+        for spot in auto.spots:
+            conditions = results.conditions.get(spot)
+            if conditions is None or results.outlook(sailor.id, spot) is None:
+                return False
+            hours = [
+                hour for hour in conditions.hours if self._local_date(hour.start) == day
+            ]
+            if not hours or any(hour.wave_height is None for hour in hours):
+                return False
+        return True
 
     def _best_window(
         self, sailor: Sailor, auto: AutoCalendar, day: date, now: datetime
@@ -394,48 +464,74 @@ class Planner:
         spot: str,
         window: Window,
         wording: Wording,
+        *,
+        boat: str | None = None,
     ) -> bool:
         """Move an automatic event to a new window, if the calendar allows.
 
-        If the calendar fails, the sail keeps its old window, so the move is
-        tried again next time. If the old event was deleted but the new one
-        couldn't be added, the sail is forgotten without skipping its day, so
-        the day's best window goes in again.
+        `boat` is the sailor's usual boat now, if it changed. The sail only
+        changes once its event has: if the calendar fails, it keeps its old
+        window, so the move is tried again next time.
         """
         update = supports(entity, CalendarEntityFeature.UPDATE_EVENT)
         if not sail.uid or not (
             update or supports(entity, CalendarEntityFeature.DELETE_EVENT)
         ):
             return False
-        old = (sail.start, sail.end, sail.spot, sail.title)
-        sail.start, sail.end, sail.spot = window.start, window.end, spot
-        sail.title = self._title(spot, wording)
-        try:
-            if update:
-                await entity.async_update_event(
-                    sail.uid,
-                    self._event(sail, wording),
-                    recurrence_id=sail.recurrence_id,
-                )
-            else:
-                await entity.async_delete_event(
-                    sail.uid, recurrence_id=sail.recurrence_id
-                )
-        except BaseException:
-            sail.start, sail.end, sail.spot, sail.title = old
-            raise
-        if not update:
-            sail.uid = sail.recurrence_id = None
-            try:
-                await self._async_create_event(entity, sail, wording)
-            except HomeAssistantError:
-                self.store.remove(sail.id)
-                self._async_dismiss(sail)
-                raise
-        sail.score, sail.worse = window.score, False
+        moved = replace(
+            sail,
+            start=window.start,
+            end=window.end,
+            spot=spot,
+            boat=boat or sail.boat,
+            title=self._title(spot, wording),
+            score=window.score,
+            worse=False,
+        )
+        event = self._event(moved, wording)
+        if update:
+            await entity.async_update_event(
+                sail.uid, event, recurrence_id=sail.recurrence_id
+            )
+            _take(sail, moved)
+        else:
+            # Deleting and adding again finish together even if the sync is
+            # cancelled, as unloading SailCast does, so the day isn't left
+            # without its event and taken for one someone took out.
+            await asyncio.shield(
+                self._async_replace(entity, sail, moved, sail.uid, event)
+            )
+            await self._async_learn_id(entity, sail)
         self._async_dismiss(sail)
         self.store.async_changed()
         return True
+
+    async def _async_replace(
+        self,
+        entity: CalendarEntity,
+        sail: PlannedSail,
+        moved: PlannedSail,
+        uid: str,
+        event: dict[str, Any],
+    ) -> None:
+        """Move an event by deleting it and adding the new one.
+
+        If the old event was deleted but the new one couldn't be added, the
+        sail is forgotten without skipping its day, so the day's best window
+        goes in again.
+        """
+        await entity.async_delete_event(uid, recurrence_id=sail.recurrence_id)
+        # The old event is gone: the sail is its new window from here, with
+        # no event ID until the new event is found.
+        _take(sail, moved)
+        sail.uid = sail.recurrence_id = None
+        self.store.async_changed()
+        try:
+            await entity.async_create_event(**event)
+        except BaseException:
+            self.store.remove(sail.id)
+            self._async_dismiss(sail)
+            raise
 
     def _watch(self, now: datetime, wording: Wording) -> bool:
         """Notice planned sails whose forecast got worse, or better again."""
@@ -474,9 +570,15 @@ class Planner:
             self.store.add(sail)
 
         await asyncio.shield(_async_add())
+        await self._async_learn_id(entity, sail)
+
+    async def _async_learn_id(self, entity: CalendarEntity, sail: PlannedSail) -> None:
+        """Find a sail's new event to learn its ID, or leave that for later."""
         try:
             events = await _async_events(self.hass, entity, sail, timedelta(minutes=1))
-        except HomeAssistantError:
+        except Exception as err:
+            # Any calendar's error: the ID is learned when it's looked for again.
+            _LOGGER.debug("Couldn't find %s in %s: %s", sail.id, sail.calendar, err)
             return
         if found := _find(events, sail):
             sail.uid, sail.recurrence_id = found.uid, found.recurrence_id
@@ -493,8 +595,9 @@ class Planner:
             return False
         try:
             await entity.async_delete_event(sail.uid, recurrence_id=sail.recurrence_id)
-        except (HomeAssistantError, ValueError) as err:
-            # Most likely deleted in the calendar app already.
+        except Exception as err:
+            # Most likely deleted in the calendar app already, or the calendar
+            # can't be reached; calendars raise errors of their own.
             _LOGGER.debug("Couldn't delete %s from %s: %s", sail.id, sail.calendar, err)
             return False
         return True
@@ -505,11 +608,13 @@ class Planner:
         """Return whether a sail's event is still in its calendar.
 
         An event whose ID wasn't learned when it was added gets it now, so
-        it can be moved and taken out.
+        it can be moved and taken out. A calendar that can't be read, with
+        any error, is taken to still have it.
         """
         try:
             events = await _async_events(self.hass, entity, sail, LOOK_AROUND)
-        except HomeAssistantError:
+        except Exception as err:
+            _LOGGER.debug("Couldn't read %s: %s", sail.calendar, err)
             return True
         if (found := _find(events, sail)) is None:
             return False
@@ -667,3 +772,19 @@ def _find(events: Sequence[CalendarEvent], sail: PlannedSail) -> CalendarEvent |
         if (sail.uid and event.uid == sail.uid) or sail.id in (event.description or ""):
             return event
     return None
+
+
+def _frozen(day: date, now: datetime, zone: tzinfo) -> bool:
+    """Return whether a day's automatic event stays put: from 6 PM the day before."""
+    return now >= datetime.combine(day - timedelta(days=1), FREEZE_AT, zone)
+
+
+def _take(sail: PlannedSail, moved: PlannedSail) -> None:
+    """Give a sail its new window, spot, boat and title, and its forecast then."""
+    sail.start, sail.end, sail.spot, sail.boat = (
+        moved.start,
+        moved.end,
+        moved.spot,
+        moved.boat,
+    )
+    sail.title, sail.score, sail.worse = moved.title, moved.score, moved.worse

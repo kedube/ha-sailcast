@@ -79,7 +79,11 @@
                 "gust": "Böen",
                 "wind_direction": "Windrichtung",
                 "temperature": "Lufttemperatur",
-                "water_temperature": "Wassertemperatur"
+                "water_temperature": "Wassertemperatur",
+                "lightning": "Blitzentfernung"
+              },
+              "data_description": {
+                "lightning": "Die Entfernung zum letzten Blitzeinschlag, etwa von Blitzortung, einer Tempest- oder einer Ecowitt-Station. Ein Einschlag im Umkreis von 10 mi (16 km) macht jede Stunde für jedes Boot gefährlich, bis 30 Minuten nach dem Einschlag."
               }
             }
           }
@@ -497,6 +501,10 @@
       "title": "Strömungsstation {station} antwortet nicht",
       "description": "{provider} liefert seit einem Tag keine Vorhersagen für die Strömungsstation {station}. Für {spots} nutzt SailCast die zuvor gespeicherten Vorhersagen, solange sie die Woche noch abdecken. Schlägt es weiter fehl, bearbeite {spots} in den Einstellungen von SailCast und wähle eine andere Station oder keine."
     },
+    "failing_marine": {
+      "title": "Keine Wellenvorhersagen",
+      "description": "Open-Meteo liefert seit einem halben Tag keine Wellenvorhersagen für {spots}. SailCast nutzt die vorhandene Wellenvorhersage, solange sie reicht, und stuft Stunden mit unbekannter Wellenhöhe als „Vorsicht“ oder schlechter ein. Meist meldet sich Open-Meteo von selbst wieder. Falls nicht, prüfe, ob Home Assistant marine-api.open-meteo.com erreicht."
+    },
     "budget_low": {
       "title": "Kostenlose Abrufe bei Open-Meteo werden knapp",
       "description": "SailCast hat heute {calls} der 10.000 kostenlosen Abrufe bei Open-Meteo verbraucht. Deshalb aktualisiert es die Vorhersage jetzt alle drei Stunden statt stündlich, und die Windkarte pausiert bis morgen. Alles andere an derselben Internetverbindung teilt sich dieses Kontingent. Die Zählung beginnt um Mitternacht UTC neu."
@@ -507,7 +515,7 @@
     },
     "worldtides_key_rejected": {
       "title": "WorldTides hat den Schlüssel von SailCast abgelehnt",
-      "description": "WorldTides antwortete: „{error}“. Prüfe den Schlüssel in den Optionen von SailCast (Einstellungen → Geräte & Dienste → SailCast → Konfigurieren) und das Guthaben deines Kontos auf worldtides.info. Bis dahin nutzt SailCast für {spots} die gespeicherten Gezeitenvorhersagen, solange sie reichen."
+      "description": "WorldTides antwortete: „{error}“. Prüfe den Schlüssel in den Optionen von SailCast (Einstellungen → Geräte & Dienste → SailCast → Konfigurieren) und das Guthaben deines Kontos auf worldtides.info. SailCast fragt alle 6 Stunden erneut bei WorldTides an und sofort, wenn du den Schlüssel änderst. Bis dahin nutzt es für {spots} die gespeicherten Gezeitenvorhersagen, solange sie reichen."
     }
   },
   "options": {

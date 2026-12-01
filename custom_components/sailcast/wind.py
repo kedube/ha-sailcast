@@ -11,16 +11,20 @@ Grids are kept for three hours.
 Each point costs one of Open-Meteo's free calls, which stop at 600 a minute,
 5,000 an hour and 10,000 a day. Grids keep to 450 a minute and 4,000 an
 hour, and SailCast stops fetching them at 6,000 calls in a day, leaving the
-rest for the forecast. When no grid can be fetched, the last one stands in.
+rest for the forecast. Calls count when they're asked for, so one that fails
+or times out still counts. When no grid can be fetched, the last one stands
+in.
 """
 
 from __future__ import annotations
 
+from array import array
 import asyncio
 from collections import deque
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
+import hashlib
 import math
 import time
 from typing import Any, Final
@@ -55,6 +59,10 @@ COARSER: Final = 1.25
 MINUTE_CALLS: Final = 450
 HOUR_CALLS: Final = 4000
 LIMITS: Final = ((timedelta(minutes=1), MINUTE_CALLS), (timedelta(hours=1), HOUR_CALLS))
+# The map stops at this latitude, short of the poles, and so do views' grids.
+MAX_LATITUDE: Final = 85.0511
+# Longitude steps widen toward the poles, but never past their width here.
+MIN_NARROWING: Final = math.cos(math.radians(MAX_LATITUDE))
 
 DATA_WIND: HassKey[WindGrids] = HassKey(f"{DOMAIN}_wind")
 
@@ -110,6 +118,25 @@ class GridArea:
             self.rows,
             self.cols,
         )
+
+    def holds(self, latitude: float, longitude: float) -> bool:
+        """Return whether a place is on the grid, in any copy of the world.
+
+        A grid near the antimeridian can run past 180°, as the map does.
+        """
+        return self.south <= latitude <= self.north and (
+            self.east - self.west >= 360
+            or (longitude - self.west) % 360 <= self.east - self.west
+        )
+
+    def with_spots(self, spots: Iterable[Spot]) -> GridArea:
+        """Return the area with the spots on it now."""
+        found = tuple(
+            sorted(
+                spot.id for spot in spots if self.holds(spot.latitude, spot.longitude)
+            )
+        )
+        return self if found == self.spots else replace(self, spots=found)
 
     def covers(self, view: Bounds) -> bool:
         """Return whether the grid reaches every edge of a view, or nearly.
@@ -187,15 +214,18 @@ def view_area(view: Bounds, spots: Iterable[Spot]) -> GridArea:
     """Return the grid for a map view, reaching a little past its edges.
 
     Its points sit on a lattice of the finest spacing that fits it in 15
-    points a side, so nearby views share a grid. A view too wide even for the
-    widest spacing gets a grid over its middle.
+    points a side, so nearby views share a grid. A view too tall or too wide
+    even for the widest spacing gets 15 points over its middle that way. The
+    view is taken to stop where the map does, short of the poles.
     """
     south, west, north, east = view
+    south = min(max(south, -MAX_LATITUDE), MAX_LATITUDE)
+    north = min(max(north, -MAX_LATITUDE), MAX_LATITUDE)
     lat_margin = (north - south) * VIEW_MARGIN
     lon_margin = (east - west) * VIEW_MARGIN
     # Longitude steps follow the whole degree of latitude nearest the view's
     # middle, so panning keeps the same lattice.
-    narrowing = math.cos(math.radians(round((south + north) / 2)))
+    narrowing = max(math.cos(math.radians(round((south + north) / 2))), MIN_NARROWING)
     for spacing in SPACINGS_KM:
         lat_step = spacing / KM_PER_DEGREE
         lon_step = lat_step / narrowing
@@ -204,8 +234,12 @@ def view_area(view: Bounds, spots: Iterable[Spot]) -> GridArea:
         if lats[2] <= MAX_POINTS and lons[2] <= MAX_POINTS:
             break
     else:
-        lats = _lattice_middle(south, north, lat_step)
-        lons = _lattice_middle(west, east, lon_step)
+        # Only the side that doesn't fit is cut to its middle, so a short view
+        # near the edge of the map doesn't reach past the pole.
+        if lats[2] > MAX_POINTS:
+            lats = _lattice_middle(south, north, lat_step)
+        if lons[2] > MAX_POINTS:
+            lons = _lattice_middle(west, east, lon_step)
     (area_south, area_north, rows), (area_west, area_east, cols) = lats, lons
     return GridArea(
         south=area_south,
@@ -214,15 +248,8 @@ def view_area(view: Bounds, spots: Iterable[Spot]) -> GridArea:
         east=area_east,
         rows=rows,
         cols=cols,
-        spots=tuple(
-            sorted(
-                spot.id
-                for spot in spots
-                if area_south <= spot.latitude <= area_north
-                and area_west <= spot.longitude <= area_east
-            )
-        ),
-    )
+        spots=(),
+    ).with_spots(spots)
 
 
 def _lattice(low: float, high: float, step: float) -> tuple[float, float, int]:
@@ -252,20 +279,30 @@ def _points_along(km: float) -> int:
     return min(MAX_POINTS, max(2, math.ceil(round(km / MIN_SPACING_KM, 6)) + 1))
 
 
+def _by_hour(series: Sequence[Sequence[float | None]]) -> tuple[array[float], ...]:
+    """Turn each point's series into each hour's values, with NaN for missing ones."""
+    return tuple(
+        array("f", [math.nan if value is None else value for value in hour])
+        for hour in zip(*series, strict=True)
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class WindGrid:
     """The wind on a grid, hour by hour.
 
     Each hour has one value per point, in the order of `area.points`: speeds
-    and gusts in knots, directions in degrees the wind comes from.
+    and gusts in knots, directions in degrees the wind comes from. They're
+    kept as compact arrays, with NaN for a value that's missing, since grids
+    are kept for a day and each has up to 225 points for every hour of a week.
     """
 
     area: GridArea
     fetched: datetime
     times: tuple[datetime, ...]
-    speed: tuple[tuple[float | None, ...], ...]
-    direction: tuple[tuple[float | None, ...], ...]
-    gust: tuple[tuple[float | None, ...], ...]
+    speed: tuple[array[float], ...]
+    direction: tuple[array[float], ...]
+    gust: tuple[array[float], ...]
 
     @classmethod
     def from_points(
@@ -276,15 +313,25 @@ class WindGrid:
             area=area,
             fetched=fetched,
             times=wind.times,
-            speed=tuple(zip(*wind.speed, strict=True)),
-            direction=tuple(zip(*wind.direction, strict=True)),
-            gust=tuple(zip(*wind.gust, strict=True)),
+            speed=_by_hour(wind.speed),
+            direction=_by_hour(wind.direction),
+            gust=_by_hour(wind.gust),
         )
 
     @property
     def id(self) -> str:
-        """Return what tells this grid from others: its points and when it came."""
-        return f"{','.join(map(str, self.area.key))}@{self.fetched.isoformat()}"
+        """Return what tells this grid from others.
+
+        That's its points, when it came, and the spots on it, so a panel that
+        has the grid hears of a spot it should now show.
+        """
+        spots = hashlib.sha256(",".join(self.area.spots).encode()).hexdigest()[:8]
+        return f"{','.join(map(str, self.area.key))}@{self.fetched.isoformat()}#{spots}"
+
+    def with_spots(self, spots: Iterable[Spot]) -> WindGrid:
+        """Return the grid with the spots on it now."""
+        area = self.area.with_spots(spots)
+        return self if area is self.area else replace(self, area=area)
 
     def as_dict(self, now: datetime, *, stale: bool) -> dict[str, Any]:
         """Return the hours from the one under way, for the panel."""
@@ -298,10 +345,10 @@ class WindGrid:
         )
 
         def rounded(
-            hours: Sequence[Sequence[float | None]], digits: int | None
+            hours: Sequence[Sequence[float]], digits: int | None
         ) -> list[list[float | None]]:
             return [
-                [None if value is None else round(value, digits) for value in hour]
+                [None if math.isnan(value) else round(value, digits) for value in hour]
                 for hour in hours[first:]
             ]
 
@@ -367,35 +414,48 @@ class WindGrids:
         to a day. If there's none, raise BudgetSpentError, TooSoonError or the
         provider's error.
         """
+        grid, stale, _ = await self._async_get(session, area, budget)
+        return grid, stale
+
+    async def _async_get(
+        self, session: aiohttp.ClientSession, area: GridArea, budget: Budget
+    ) -> tuple[WindGrid, bool, float | None]:
+        """Return an area's grid, whether it's stale, and when to ask again.
+
+        The seconds to wait come when the limits a minute or an hour keep an
+        old grid standing in, since a new one can be fetched after them.
+        """
         key = area.key
         async with self._locks.setdefault(key, asyncio.Lock()):
             now = dt_util.utcnow()
             self._forget_before(now - KEEP_STALE)
             grid = self._grids.get(key)
             if grid is not None and now - grid.fetched < KEEP:
-                return grid, False
+                return grid, False, None
             cost = open_meteo.wind_calls(len(area.points))
             if budget.today + cost > STOP_AT:
                 if grid is None:
                     raise BudgetSpentError
-                return grid, True
+                return grid, True, None
             moment = time.monotonic()
             if wait := self._wait(cost, moment):
                 if grid is None:
                     raise TooSoonError(wait)
-                return grid, True
-            # Counted before asking, so grids asked for together keep within it.
+                return grid, True, wait
+            # Counted before asking, so grids asked for together keep within
+            # the limits, and so a fetch that fails or times out, which
+            # Open-Meteo may still count, counts here too.
             self._spent.append((moment, cost))
+            budget.add(cost)
             try:
                 wind = await open_meteo.async_get_wind(session, area.points)
             except ProviderError:
                 if grid is None:
                     raise
-                return grid, True
-            budget.add(cost)
+                return grid, True, None
             grid = WindGrid.from_points(area, now, wind)
             self._grids[key] = grid
-            return grid, False
+            return grid, False, None
 
     async def async_get_view(
         self,
@@ -411,24 +471,29 @@ class WindGrids:
         view stands in, stale if it's older than three hours, or None; if
         waiting would bring one, the seconds to wait come with it. Raise
         BudgetSpentError or the provider's error when there's none to show.
+
+        The grid lists the spots on it now, whichever view it was fetched for.
         """
+        spots = list(spots)
         area = view_area(view, spots)
         now = dt_util.utcnow()
         self._forget_before(now - KEEP_STALE)
         if found := self._covering(view, area.spacing_km * COARSER, now - KEEP):
-            return found, False, None
+            return found.with_spots(spots), False, None
         try:
-            grid, stale = await self.async_get(session, area, budget)
+            grid, stale, retry = await self._async_get(session, area, budget)
         except TooSoonError as err:
-            retry: float | None = err.seconds
+            retry = err.seconds
         except BudgetSpentError, ProviderError:
             if not self._covering(view, math.inf, now - KEEP_STALE):
                 raise
             retry = None
         else:
-            return grid, stale, None
+            return grid.with_spots(spots), stale, retry
         old = self._covering(view, math.inf, now - KEEP_STALE)
-        return old, old is not None and now - old.fetched >= KEEP, retry
+        if old is None:
+            return None, False, retry
+        return old.with_spots(spots), now - old.fetched >= KEEP, retry
 
     def _covering(
         self, view: Bounds, spacing_km: float, since: datetime

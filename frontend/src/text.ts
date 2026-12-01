@@ -33,6 +33,11 @@ export function temperatureText(fmt: Formatter, t: Translate, celsius: number): 
   });
 }
 
+/** A distance given in km, in the user's units, such as "10 mi". */
+export function distanceText(fmt: Formatter, t: Translate, km: number): string {
+  return t(fmt.miles ? "unit.miles" : "unit.km", { value: fmt.number(fmt.distance(km)) });
+}
+
 /** How long ago something was read, such as "12 min ago". */
 export function ageText(t: Translate, now: string, time: string): string {
   const minutes = Math.max(0, Math.round((ms(now) - ms(time)) / 60_000));
@@ -144,7 +149,16 @@ export function reasonText(fmt: Formatter, t: Translate, reason: Reason): string
       });
     case "warning":
       return eventText(t, String(values.event));
+    case "lightning":
+      // How far away the strike was (km), in the user's units, when it's said.
+      return t(
+        "reason.lightning",
+        values.distance === undefined
+          ? {}
+          : { distance: distanceText(fmt, t, num(values.distance)) },
+      );
     default:
+      // Such as "waves_unknown": words alone.
       return t(`reason.${reason.key}`);
   }
 }

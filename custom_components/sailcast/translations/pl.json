@@ -79,7 +79,11 @@
                 "gust": "Porywy",
                 "wind_direction": "Kierunek wiatru",
                 "temperature": "Temperatura powietrza",
-                "water_temperature": "Temperatura wody"
+                "water_temperature": "Temperatura wody",
+                "lightning": "Odległość uderzenia pioruna"
+              },
+              "data_description": {
+                "lightning": "Odległość do ostatniego uderzenia pioruna, na przykład z Blitzortung albo ze stacji Tempest lub Ecowitt. Uderzenie w promieniu 10 mil lądowych (16 km) sprawia, że każda godzina jest niebezpieczna dla każdej łodzi, aż do 30 minut po uderzeniu."
               }
             }
           }
@@ -497,6 +501,10 @@
       "title": "Stacja prądów {station} nie odpowiada",
       "description": "{provider} od doby nie zwraca prognoz dla stacji prądów {station}. Akweny korzystające z tej stacji ({spots}) używają prognoz zapisanych wcześniej przez SailCast, dopóki obejmują one jeszcze cały tydzień. Jeśli problem się powtarza, edytuj te akweny ({spots}) w ustawieniach SailCast i wybierz inną stację albo żadną."
     },
+    "failing_marine": {
+      "title": "Brak prognoz fal",
+      "description": "Open-Meteo od pół doby nie zwraca prognoz fal dla akwenów ({spots}). SailCast korzysta z prognozy fal, którą już ma, dopóki ona wystarcza, a godzinom, dla których wysokość fal nie jest znana, daje ocenę „uwaga” lub gorszą. Open-Meteo zwykle samo wraca do działania. Jeśli nie, sprawdź, czy Home Assistant ma dostęp do marine-api.open-meteo.com."
+    },
     "budget_low": {
       "title": "Kończą się darmowe zapytania do Open-Meteo",
       "description": "SailCast wykorzystał dziś {calls} z 10 000 darmowych zapytań do Open-Meteo, więc aktualizuje teraz prognozę co trzy godziny zamiast co godzinę, a mapa wiatru jest wstrzymana do jutra. Z tego limitu korzysta też wszystko inne na tym samym łączu internetowym. Licznik zeruje się o północy UTC."
@@ -507,7 +515,7 @@
     },
     "worldtides_key_rejected": {
       "title": "Serwis WorldTides odrzucił klucz SailCast",
-      "description": "Serwis WorldTides odpowiedział: „{error}”. Sprawdź klucz w opcjach SailCast (Ustawienia → Urządzenia oraz usługi → SailCast → Konfiguruj) i stan kredytów na swoim koncie na worldtides.info. Do tego czasu akweny ({spots}) korzystają z prognoz pływów zapisanych przez SailCast, dopóki one wystarczą."
+      "description": "Serwis WorldTides odpowiedział: „{error}”. Sprawdź klucz w opcjach SailCast (Ustawienia → Urządzenia oraz usługi → SailCast → Konfiguruj) i stan kredytów na swoim koncie na worldtides.info. SailCast ponawia zapytanie do WorldTides co 6 godzin oraz od razu po zmianie klucza. Do tego czasu akweny ({spots}) korzystają z prognoz pływów zapisanych przez SailCast, dopóki one wystarczą."
     }
   },
   "options": {

@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from custom_components.sailcast.advice import Advice, advise
+from custom_components.sailcast.limits import Level
 from custom_components.sailcast.profiles import SizeClass, Skill, Spot, WaterType
 from custom_components.sailcast.providers import TideEvent
 from custom_components.sailcast.rating import rate
@@ -147,13 +148,29 @@ def test_over_the_skill_limit() -> None:
         "limit": 10,
         "time": (START + timedelta(hours=1)).isoformat(),
     }
-    many = advise(SPOT, K, BEG, DAY, hours([11, 9, 12]))
+    many = advise(SPOT, K, BEG, DAY, hours([11, 12, 9]))
     assert by_key(many, "over_limit").values == {
         "limit": 10,
         "start": START.isoformat(),
-        "end": (START + timedelta(hours=3)).isoformat(),
+        "end": (START + timedelta(hours=2)).isoformat(),
     }
     assert by_key(many, "over_limit").hot
+    # Separate stretches are told separately, not as one from first to last.
+    apart = advise(SPOT, K, BEG, DAY, hours([11, 12, 9, 9, 11]))
+    assert [(item.key, item.values) for item in apart if "limit" in item.values] == [
+        (
+            "over_limit",
+            {
+                "limit": 10,
+                "start": START.isoformat(),
+                "end": (START + timedelta(hours=2)).isoformat(),
+            },
+        ),
+        (
+            "over_limit_hour",
+            {"limit": 10, "time": (START + timedelta(hours=4)).isoformat()},
+        ),
+    ]
     near = advise(SPOT, K, INT, DAY, hours([12, 14]))
     assert "near_limit" in keys(near)
     assert "near_limit" not in keys(advise(SPOT, K, ADV, DAY, hours([12, 14])))
@@ -220,15 +237,47 @@ def test_wind_against_current() -> None:
     assert "against_current" not in keys(advise(SPOT, C, ADV, DAY, slack))
 
 
+def test_wind_against_current_in_stretches() -> None:
+    """Each stretch against the current is told on its own, with its flow."""
+    run = [
+        *hours([12, 12], current=-1.2, current_direction=265.0),
+        *hours([12], current=0.2, current_direction=85.0),
+        *hours([12], current=1.2, current_direction=265.0),
+    ]
+    run = [
+        Hour(**(vars_of(hour) | {"start": START + timedelta(hours=index)}))
+        for index, hour in enumerate(run)
+    ]
+    advice = [
+        item for item in advise(SPOT, C, ADV, DAY, run) if item.key == "against_current"
+    ]
+    assert [item.values for item in advice] == [
+        {
+            "flow": "ebb",
+            "start": START.isoformat(),
+            "end": (START + timedelta(hours=2)).isoformat(),
+        },
+        {
+            "flow": "flood",
+            "start": (START + timedelta(hours=3)).isoformat(),
+            "end": (START + timedelta(hours=4)).isoformat(),
+        },
+    ]
+
+
 def test_current_the_rating_counts_is_mentioned() -> None:
     """In short waves, a weaker current that the rating counts gets advice too."""
-    short = hours([12], current=0.78, current_direction=270.0, wave_period=3.0)
+    short = hours(
+        [12], current=0.78, current_direction=270.0, wave_height=0.1, wave_period=3.0
+    )
     assert "wind_against_flood" in [
         reason.key for reason in rate(short[0], C, ADV).reasons
     ]
     assert "against_current" in keys(advise(SPOT, C, ADV, DAY, short))
     # In longer waves, neither counts it.
-    long = hours([12], current=0.78, current_direction=270.0, wave_period=8.0)
+    long = hours(
+        [12], current=0.78, current_direction=270.0, wave_height=0.1, wave_period=8.0
+    )
     assert not rate(long[0], C, ADV).reasons
     assert "against_current" not in keys(advise(SPOT, C, ADV, DAY, long))
 
@@ -238,6 +287,19 @@ def test_offshore_wind_for_dinghies() -> None:
     run = hours([9, 10], wind_direction=60.0)
     assert by_key(advise(SPOT, D, ADV, DAY, run), "offshore").hot
     assert "offshore" not in keys(advise(SPOT, K, ADV, DAY, run))
+
+
+def test_offshore_wind_hour_by_hour() -> None:
+    """An offshore morning counts, though the sea breeze sets the day's direction."""
+    land_breeze = hours([12, 12], wind_direction=80.0)
+    sea_breeze = hours([14, 15, 15, 14], wind_direction=260.0)
+    day = [
+        Hour(**(vars_of(hour) | {"start": START + timedelta(hours=index)}))
+        for index, hour in enumerate([*land_breeze, *sea_breeze])
+    ]
+    assert rate(day[0], D, ADV, SPOT.offshore).level is Level.NOT_RECOMMENDED
+    assert "offshore" in keys(advise(SPOT, D, ADV, DAY, day))
+    assert "offshore" not in keys(advise(SPOT, D, ADV, DAY, day[2:]))
 
 
 def test_rain() -> None:

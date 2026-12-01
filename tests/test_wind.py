@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from array import array
 import contextlib
 from datetime import timedelta
 import math
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import patch
 
 from freezegun.api import FrozenDateTimeFactory
@@ -26,6 +28,8 @@ from custom_components.sailcast.wind import (
     STOP_AT,
     Bounds,
     BudgetSpentError,
+    GridArea,
+    WindGrid,
     WindGrids,
     area_for,
     areas,
@@ -208,6 +212,63 @@ async def test_failure_keeps_the_old_grid(
         await grids.async_get(session, area_for([BAY]), budget)
 
 
+@pytest.mark.parametrize(
+    "failure", [{"status": 502}, {"exc": TimeoutError}], ids=["error", "timeout"]
+)
+async def test_failed_fetches_count(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+    failure: dict[str, Any],
+) -> None:
+    """A fetch that fails or times out counts toward the day: Open-Meteo may count it.
+
+    Otherwise a run of failures, each map move asking again, would pass the
+    day's limit unseen.
+    """
+    freezer.move_to(RECORDED.replace(hour=1))
+    aioclient_mock.get(open_meteo.FORECAST_URL, **failure)
+    grids, budget = WindGrids(), Budget()
+    session = async_get_clientsession(hass)
+    with pytest.raises(ProviderError):
+        await grids.async_get(session, area_for([HARBOR]), budget)
+    assert budget.today == 121
+    view = view_around((10.0, -117.0), 30)
+    with pytest.raises(ProviderError):
+        await grids.async_get_view(session, view, [], budget)
+    assert budget.today == 121 + len(view_area(view, []).points)
+
+
+async def test_old_grid_held_up_says_when(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """An old grid standing in while the minute's calls run out says when to ask."""
+    mock_wind(aioclient_mock)
+    freezer.move_to(RECORDED.replace(hour=1))
+    grids, budget = WindGrids(), Budget()
+    session = async_get_clientsession(hass)
+    views = [view_around((10.0 + n, -117.0), 30) for n in range(3)]
+    old, _, _ = await grids.async_get_view(session, views[0], [], budget)
+    assert old is not None
+    freezer.tick(KEEP + timedelta(minutes=1))
+    # Two other grids take the minute's calls.
+    for view in views[1:]:
+        assert (await grids.async_get_view(session, view, [], budget))[0] is not None
+    grid, stale, retry = await grids.async_get_view(session, views[0], [], budget)
+    assert grid is not None
+    assert grid.id == old.id
+    assert stale
+    assert retry == pytest.approx(60)
+
+    freezer.tick(timedelta(minutes=1))
+    fresh, stale, retry = await grids.async_get_view(session, views[0], [], budget)
+    assert fresh is not None
+    assert fresh.id != old.id
+    assert (stale, retry) == (False, None)
+
+
 async def test_a_day_with_three_spots(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
@@ -299,6 +360,53 @@ def test_view_area() -> None:
     assert area.west < HARBOR_POINT[1] < area.east
 
 
+@pytest.mark.parametrize(
+    "view",
+    [
+        (89.0, -10.0, 90.0, 10.0),
+        (88.0, -180.0, 90.0, 180.0),
+        (-90.0, 0.0, -89.6, 1.0),
+        # Short but wider than the world, at the top of the map.
+        (84.0, -540.0, 85.05, 540.0),
+        (-85.05, -540.0, 85.05, 540.0),
+    ],
+)
+def test_view_area_near_the_poles(view: Bounds) -> None:
+    """Views up to the poles get grids that stop where the map does, spaced sanely."""
+    area = view_area(view, [])
+    assert area.rows * area.cols <= 225
+    assert all(abs(lat) < 90 and math.isfinite(lon) for lat, lon in area.points)
+    assert area.east - area.west < 3 * 360
+    assert area.spacing_km < wind.SPACINGS_KM[-1] * wind.COARSER
+
+
+def test_view_spots_across_the_antimeridian() -> None:
+    """A view over 180° lists the spots on either side, in either copy of the world."""
+    east = spot("east", (-17.8, -178.5))
+    west = spot("west", (-17.8, 178.0))
+    for view in ((-18.5, 177.0, -17.0, 183.0), (-18.5, -183.0, -17.0, -177.0)):
+        assert view_area(view, [east, west]).spots == ("east", "west")
+
+
+def test_grid_kept_compactly() -> None:
+    """A grid's values are kept as 4-byte numbers; missing ones come back as None."""
+    area = GridArea(0.0, 0.0, 1.0, 1.0, rows=2, cols=2, spots=())
+    times = (RECORDED, RECORDED + timedelta(hours=1))
+    wind = open_meteo.WindPoints(
+        times=times,
+        speed=((1.3, None), (2.0, 3.0), (4.0, 5.0), (6.0, 7.0)),
+        direction=((270.0, None), (90.0, 91.0), (180.0, 181.0), (0.0, 1.0)),
+        gust=((2.6, None), (3.0, 4.0), (5.0, 6.0), (7.0, 8.0)),
+    )
+    grid = WindGrid.from_points(area, RECORDED, wind)
+    assert isinstance(grid.speed[0], array)
+    assert grid.speed[0].itemsize == 4
+    payload = grid.as_dict(RECORDED, stale=False)
+    assert payload["speed"] == [[1.3, 2.0, 4.0, 6.0], [None, 3.0, 5.0, 7.0]]
+    assert payload["gust"] == [[2.6, 3.0, 5.0, 7.0], [None, 4.0, 6.0, 8.0]]
+    assert payload["direction"] == [[270, 90, 180, 0], [None, 91, 181, 1]]
+
+
 async def test_views_share_kept_grids(
     hass: HomeAssistant,
     aioclient_mock: AiohttpClientMocker,
@@ -312,11 +420,15 @@ async def test_views_share_kept_grids(
     spots = [HARBOR, BAY, RIVER]
     close = view_around(HARBOR_POINT, 12)
     harbor, _ = await grids.async_get(session, area_for([HARBOR]), budget)
-    assert await grids.async_get_view(session, close, spots, budget) == (
-        harbor,
-        False,
-        None,
-    )
+    served, stale, retry = await grids.async_get_view(session, close, spots, budget)
+    assert served is not None
+    assert (served.area.key, served.fetched) == (harbor.area.key, harbor.fetched)
+    assert (stale, retry) == (False, None)
+    # It lists every spot on it now, not only the harbor it was fetched for,
+    # and its ID says so, so a panel that has it hears of them.
+    assert harbor.area.spots == ("harbor",)
+    assert served.area.spots == ("bay", "harbor", "river")
+    assert served.id != harbor.id
     assert aioclient_mock.call_count == 1
 
     # Zoomed out, a grid on a wider lattice, with the spots it covers.
@@ -332,7 +444,9 @@ async def test_views_share_kept_grids(
     south, west, north, east = zoomed_out
     panned = (south + 0.05, west + 0.05, north + 0.05, east + 0.05)
     assert (await grids.async_get_view(session, panned, spots, budget))[0] is wide
-    assert (await grids.async_get_view(session, close, spots, budget))[0] is harbor
+    again = (await grids.async_get_view(session, close, spots, budget))[0]
+    assert again is not None
+    assert again.id == served.id
     assert aioclient_mock.call_count == 2
 
 

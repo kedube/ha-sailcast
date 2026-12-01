@@ -12,9 +12,10 @@ date has passed.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass, fields
 from datetime import date, datetime
+import logging
 from typing import Any, Final
 
 from homeassistant.core import HomeAssistant, callback
@@ -32,6 +33,8 @@ SAVE_DELAY: Final = 2.0
 PREFERENCES: Final = ("spot", "sailor", "boat", "view", "theme", "calendar")
 
 DATA_STORE: HassKey[SailCastStore] = HassKey(f"{DOMAIN}_store")
+
+_LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(slots=True, kw_only=True)
@@ -69,11 +72,16 @@ class PlannedSail:
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> PlannedSail:
-        """Read a saved sail, ignoring keys from other versions."""
+        """Read a saved sail, ignoring keys from other versions.
+
+        Raises KeyError, TypeError or ValueError if it can't be read.
+        """
         known = {field.name for field in fields(cls)}
         values = {key: value for key, value in data.items() if key in known}
         values["start"] = datetime.fromisoformat(data["start"])
         values["end"] = datetime.fromisoformat(data["end"])
+        if values["start"].tzinfo is None or values["end"].tzinfo is None:
+            raise ValueError("A planned sail's times have no time zone")
         return cls(**values)
 
 
@@ -95,27 +103,63 @@ class SailCastStore:
         self._hours: dict[str, dict[date, DayHours | None]] = {}
 
     async def async_load(self) -> None:
-        """Read what was saved."""
-        stored = await self._store.async_load() or {}
-        self._preferences = {
-            user: dict(values) for user, values in stored.get("preferences", {}).items()
-        }
+        """Read what was saved.
+
+        Anything that can't be read, such as a file edited by hand, is left
+        out and logged, so the rest still loads.
+        """
+        # A file edited by hand may hold anything.
+        stored: Any = await self._store.async_load() or {}
+        if not isinstance(stored, dict):
+            _LOGGER.warning("Ignoring SailCast's saved panel data, which is unreadable")
+            stored = {}
+        self._preferences = dict(
+            _each(
+                stored.get("preferences"),
+                "preferences",
+                dict,
+                lambda user, values: (str(user), dict(values)),
+            )
+        )
         self._planned = {
-            data["id"]: PlannedSail.from_dict(data)
-            for data in stored.get("planned", [])
+            sail.id: sail
+            for sail in _each(
+                stored.get("planned"),
+                "planned sails",
+                list,
+                lambda _, data: PlannedSail.from_dict(data),
+            )
         }
-        self._skipped = {
-            sailor: {date.fromisoformat(day) for day in days}
-            for sailor, days in stored.get("skipped", {}).items()
-        }
+        self._skipped = dict(
+            _each(
+                stored.get("skipped"),
+                "skipped days",
+                dict,
+                lambda sailor, days: (
+                    str(sailor),
+                    set(
+                        _each(
+                            days,
+                            "skipped days",
+                            list,
+                            lambda _, day: date.fromisoformat(day),
+                        )
+                    ),
+                ),
+            )
+        )
         # Dates saved before a day could have several stretches hold one.
-        self._hours = {
-            sailor: {
-                date.fromisoformat(day): None if times is None else day_hours(times)
-                for day, times in days.items()
-            }
-            for sailor, days in stored.get("hours", {}).items()
-        }
+        self._hours = dict(
+            _each(
+                stored.get("hours"),
+                "hours for dates",
+                dict,
+                lambda sailor, days: (
+                    str(sailor),
+                    dict(_each(days, "hours for dates", dict, _day_hours)),
+                ),
+            )
+        )
 
     def preferences(self, user: str) -> dict[str, str]:
         """Return a user's preferences."""
@@ -241,3 +285,35 @@ class SailCastStore:
                 if hours
             },
         }
+
+
+def _day_hours(day: str, times: Any) -> tuple[date, DayHours | None]:
+    """Read a date's saved hours: None for not sailing."""
+    return date.fromisoformat(day), None if times is None else day_hours(times)
+
+
+def _each[T](
+    items: Any,
+    section: str,
+    kind: type[list[Any]] | type[dict[Any, Any]],
+    read: Callable[[Any, Any], T],
+) -> list[T]:
+    """Return what can be read of a saved list or dict, logging what can't.
+
+    `read` is given each index and item of a list, or key and value of a
+    dict. Nothing saved reads as empty.
+    """
+    if items is None:
+        return []
+    if not isinstance(items, kind):
+        _LOGGER.warning("Ignoring SailCast's saved %s, which can't be read", section)
+        return []
+    found = []
+    for key, value in enumerate(items) if isinstance(items, list) else items.items():
+        try:
+            found.append(read(key, value))
+        except AttributeError, KeyError, TypeError, ValueError:
+            _LOGGER.warning(
+                "Ignoring one of SailCast's saved %s, which can't be read", section
+            )
+    return found

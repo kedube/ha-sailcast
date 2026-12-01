@@ -20,7 +20,8 @@ from astral import Observer
 from astral.sun import elevation, sunrise, sunset
 
 from .geo import mean_direction
-from .nowcast import Adjustment, Observation, latest, nudge
+from .limits import warning_until
+from .nowcast import Adjustment, Observation, Strike, latest, lightning, nudge
 from .waves import shelter
 
 if TYPE_CHECKING:
@@ -62,6 +63,8 @@ class Hour:
     heights are above the station's chart datum. `wave_source` says where the
     waves come from, `adjusted` lists the fields readings have nudged, and
     `visibility_measured` says the visibility was read, not forecast.
+    `lightning` is how far away (km) a lightning strike was, when one close
+    enough makes the hour dangerous.
     """
 
     start: datetime
@@ -88,6 +91,7 @@ class Hour:
     wave_source: str | None = None
     adjusted: tuple[str, ...] = ()
     visibility_measured: bool = False
+    lightning: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,7 +189,10 @@ def build(
 ) -> list[Hour]:
     """Return the hours of the given local days, from every source.
 
-    Hours with no wind from any model are left out.
+    Only values that are numbers count. Hours with no wind from any model,
+    or no wind direction, are left out. An official warning covers the hours
+    from its onset until it stops counting, which for a Special Marine Warning
+    is 30 minutes after it ends.
     """
     if not days:
         return []
@@ -200,10 +207,11 @@ def build(
     for index, when in enumerate(forecast.times):
         if not start <= when < end:
             continue
-        winds = forecast.at("wind_speed_10m", index)
-        if not (known_winds := [wind for wind in winds if wind is not None]):
+        winds = tuple(_number(wind) for wind in forecast.at("wind_speed_10m", index))
+        wind = _middle(winds)
+        direction = mean_direction(forecast.at("wind_direction_10m", index))
+        if wind is None or direction is None:
             continue
-        wind = statistics.median(known_winds)
         local = when.astimezone(zone)
         sun_day = by_date.get(local.date())
         hour: dict[str, Any] = {
@@ -211,7 +219,7 @@ def build(
             "daylight": bool(sun_day and sun_day.covers(when)),
             "wind": wind,
             "gust": _middle(forecast.at("wind_gusts_10m", index)) or wind,
-            "wind_direction": mean_direction(forecast.at("wind_direction_10m", index)),
+            "wind_direction": direction,
             "wind_models": winds,
             "temperature": _middle(forecast.at("temperature_2m", index)),
             "rain_chance": _most(forecast.at("precipitation_probability", index)),
@@ -220,19 +228,25 @@ def build(
             "alerts": tuple(
                 alert
                 for alert in alerts
-                if alert.start < when + HOUR and alert.end > when
+                if alert.start < when + HOUR
+                and warning_until(alert.event, alert.end) > when
             ),
         }
         if (code := _most(forecast.at("weather_code", index))) is not None:
             hour["weather_code"] = int(code)
-        if (sigma := spreads.get(when)) is not None:
+        if (sigma := _number(spreads.get(when))) is not None:
             hour["wind_spread"] = sigma
         if marine and (marine_hour := marine_index.get(when)) is not None:
             hour.update(
-                wave_height=marine.values["wave_height"][marine_hour],
-                wave_period=marine.values["wave_period"][marine_hour],
-                wave_direction=marine.values["wave_direction"][marine_hour],
-                water_temperature=marine.values["sea_surface_temperature"][marine_hour],
+                {
+                    field: _number(marine.values[variable][marine_hour])
+                    for field, variable in (
+                        ("wave_height", "wave_height"),
+                        ("wave_period", "wave_period"),
+                        ("wave_direction", "wave_direction"),
+                        ("water_temperature", "sea_surface_temperature"),
+                    )
+                }
             )
         if tides:
             hour.update(_tide(tides, tide_heights, when))
@@ -252,19 +266,31 @@ def localize(
     open_water: bool = True,
     exposed: Collection[str] | None = None,
     fetch: Callable[[float], float] | None = None,
+    strike: Strike | None = None,
 ) -> tuple[list[Hour], tuple[Adjustment, ...]]:
     """Apply a spot's local corrections, and say how readings moved it.
 
     Readings nudge the next hours first, so the waves follow the nudged
-    wind. `forecast` and `marine` are the spot's own, for its sensors.
+    wind, though never to less than three quarters of the waves the forecast
+    wind would raise. `forecast` and `marine` are the spot's own, for its
+    sensors. `strike` is the nearest lightning a sensor at the spot reports,
+    if any (see nowcast.lightning).
     """
     rows = [
         {item.name: getattr(hour, item.name) for item in fields(Hour)} for hour in hours
     ]
+    forecast_wind = [(row["wind"], row["wind_direction"]) for row in rows]
     adjustments = nudge(
         rows, latest(observations, now), forecast=forecast, marine=marine, now=now
     )
-    shelter(rows, open_water=open_water, exposed=exposed, fetch=fetch)
+    lightning(rows, strike, now)
+    shelter(
+        rows,
+        open_water=open_water,
+        exposed=exposed,
+        fetch=fetch,
+        forecast_wind=forecast_wind,
+    )
     return [Hour(**row) for row in rows], adjustments
 
 
@@ -289,6 +315,8 @@ def _current(currents: Currents, when: datetime) -> dict[str, float | None]:
         return {}
     before, after = pair
     speed = _cosine(before.time, before.speed, after.time, after.speed, when)
+    if not math.isfinite(speed):
+        return {}
     direction = currents.flood_direction if speed >= 0 else currents.ebb_direction
     return {"current": speed, "current_direction": direction}
 
@@ -314,16 +342,25 @@ def _cosine(
     )
 
 
+def _number(value: float | None) -> float | None:
+    """Return a value that's a number, or None for a missing, NaN or endless one."""
+    return value if value is not None and math.isfinite(value) else None
+
+
+def _known(values: Sequence[float | None]) -> list[float]:
+    return [value for value in values if value is not None and math.isfinite(value)]
+
+
 def _middle(values: Sequence[float | None]) -> float | None:
-    known = [value for value in values if value is not None]
+    known = _known(values)
     return statistics.median(known) if known else None
 
 
 def _most(values: Sequence[float | None]) -> float | None:
-    known = [value for value in values if value is not None]
+    known = _known(values)
     return max(known) if known else None
 
 
 def _least(values: Sequence[float | None]) -> float | None:
-    known = [value for value in values if value is not None]
+    known = _known(values)
     return min(known) if known else None

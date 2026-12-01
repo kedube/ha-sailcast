@@ -14,7 +14,7 @@ from typing import Final
 
 import aiohttp
 
-from . import ProviderError, TideEvent, Tides, fetch_bytes
+from . import ProviderError, TideEvent, Tides, fetch_bytes, parse_time
 
 API: Final = "https://vannstand.kartverket.no/tideapi.php"
 PREFIX: Final = "kartverket"
@@ -104,4 +104,4 @@ def _time(when: datetime) -> str:
 
 
 def _parse_time(value: str) -> datetime:
-    return datetime.fromisoformat(value).astimezone(UTC)
+    return parse_time(value).astimezone(UTC)

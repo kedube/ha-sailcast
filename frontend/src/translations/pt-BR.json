@@ -166,7 +166,8 @@
     "stop_tracking": "Parar de acompanhar",
     "removed": "Evento removido de {calendar}",
     "stopped": "O SailCast parou de acompanhar este evento",
-    "not_yours": "Só um administrador, ou {sailor} na própria conta, pode removê-lo do calendário."
+    "not_yours": "Só um administrador, ou {sailor} na própria conta, pode removê-lo do calendário.",
+    "calendar_locked": "Você não pode alterar {calendar}, então só um administrador pode removê-lo."
   },
   "add": {
     "title": "Adicionar a um calendário",
@@ -215,6 +216,9 @@
     "off_chip": "Adicionar janelas a um calendário automaticamente",
     "off_row": "Desativado. {sailor} adiciona as janelas uma por vez.",
     "change": "Alterar",
+    "details": "Detalhes",
+    "read_only": "Só um administrador pode alterar a adição automática, mas você pode restaurar os dias que removeu.",
+    "skipped_saved": "O SailCast pode adicionar as janelas de {sailor} nesses dias de novo",
     "set_up": "Configurar",
     "saved_on": "Calendário automático ativado para {sailor}",
     "saved_off": "Calendário automático desativado para {sailor}"
@@ -469,6 +473,7 @@
     "comfort_hint": "O conforto muda as pontuações, nunca uma classificação de segurança.",
     "user": "Usuário do Home Assistant",
     "no_user": "Nenhum",
+    "inactive_user": "Um usuário desativado",
     "user_hint": "O SailCast abre neste velejador para esse usuário."
   },
   "hours": {
@@ -550,8 +555,10 @@
       "gust": "Rajadas",
       "wind_direction": "Direção do vento",
       "temperature": "Temperatura do ar",
-      "water_temperature": "Temperatura da água"
+      "water_temperature": "Temperatura da água",
+      "lightning": "Distância do raio"
     },
+    "lightning_hint": "A distância até o raio mais recente, por exemplo do Blitzortung ou de uma estação Tempest ou Ecowitt. Um raio a menos de {distance} torna todas as horas perigosas, para qualquer barco, até 30 minutos depois dele.",
     "fetch_km": "Pista de vento (km)",
     "fetch_miles": "Pista de vento (mi)",
     "fetch_hint": "Opcional. O SailCast mede a água aberta em cada direção a partir do mapa; informe uma distância aqui só para substituir essa medição.",
@@ -586,7 +593,8 @@
     "boat_in_use": "{sailor} só usa este barco. Dê outro barco a esse velejador primeiro.",
     "fetch_out_of_range": "Informe uma distância de água aberta entre 0,05 e 100 km (cerca de 0,03 a 60 milhas).",
     "invalid_sensor": "Escolha um sensor para cada leitura, ou nenhum.",
-    "notes_too_long": "Use no máximo 500 caracteres."
+    "notes_too_long": "Use no máximo 500 caracteres.",
+    "invalid_source": "Escolha uma das fontes sugeridas, ou nenhuma."
   },
   "limits": {
     "wind": "Vento",
@@ -629,6 +637,7 @@
     "gusts": "rajadas de {gust} nós",
     "gusty": "vento rajado, {spread} nós acima da média",
     "waves": "ondas de {height}",
+    "waves_unknown": "sem dados de ondas",
     "steep_waves": "ondas curtas e íngremes",
     "wind_against_flood": "vento contra a enchente ({current} nós)",
     "wind_against_ebb": "vento contra a vazante ({current} nós)",
@@ -637,6 +646,7 @@
     "visibility": "visibilidade de {visibility} MN",
     "thunderstorms": "trovoadas previstas",
     "thunderstorms_possible": "possibilidade de trovoadas",
+    "lightning": "raios a {distance}",
     "visibility_measured": "visibilidade de {visibility} MN, medida nas proximidades"
   },
   "level": {

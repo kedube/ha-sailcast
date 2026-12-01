@@ -139,7 +139,12 @@ async def async_suggest(
     zone_choices, zones_failed = zones
     return Suggestions(
         tide_choices,
-        _one_per_station(stations(current, CURRENT_KM)),
+        stations(
+            current
+            if isinstance(current, BaseException)
+            else _one_per_station(current),
+            CURRENT_KM,
+        ),
         zone_choices,
         stations(buoys, BUOY_KM),
         stations(airports, AIRPORT_KM),
@@ -338,22 +343,37 @@ async def _async_buoys(hass: HomeAssistant) -> list[Buoy]:
     return buoys
 
 
-def _one_per_station(choices: list[Choice]) -> list[Choice]:
-    """Keep the shallowest depth bin of each current station.
+def _one_per_station(found: list[Station]) -> list[Station]:
+    """Keep the depth bin of each current station nearest the surface.
 
-    Bins are numbered from the surface, and the surface current is the one
-    that matters for sailing.
+    The surface current is the one that matters for sailing. Bins are
+    numbered from the instrument, which can sit on the bottom, so they're
+    told apart by their depth; a station whose list gives no depths keeps
+    its lowest-numbered bin.
     """
-    kept: dict[str, Choice] = {}
-    for choice in choices:
-        station = choice.id.partition("_")[0]
-        if station not in kept or _bin(choice) < _bin(kept[station]):
-            kept[station] = choice
-    return sorted(kept.values(), key=lambda choice: choice.distance_km or 0.0)
+    kept: dict[str, Station] = {}
+    for station in found:
+        name = station.id.partition("_")[0]
+        if name not in kept or _shallower(station, kept[name]):
+            kept[name] = station
+    return list(kept.values())
 
 
-def _bin(choice: Choice) -> int:
-    return int(choice.id.partition("_")[2] or 0)
+def _shallower(station: Station, other: Station) -> bool:
+    """Return whether a station's depth bin is nearer the surface than another."""
+    if station.depth is not None and other.depth is not None:
+        return station.depth < other.depth
+    if station.depth is not None or other.depth is not None:
+        # A bin with a depth beats one without.
+        return station.depth is not None
+    return _bin(station) < _bin(other)
+
+
+def _bin(station: Station) -> int:
+    try:
+        return int(station.id.partition("_")[2] or 0)
+    except ValueError:
+        return 0
 
 
 def suggested(key: str, found: list[Choice]) -> str | None:

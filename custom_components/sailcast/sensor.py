@@ -133,7 +133,8 @@ class ScoreSensor(SailorEntity, SensorEntity):
 class NextWindowSensor(SailorEntity, SensorEntity):
     """When the sailor's next sailing window starts, at any spot.
 
-    A window that's under way counts until it ends.
+    A window that's under way counts until it ends; then the one after it
+    shows, as it ends, not on the next hour.
     """
 
     _attr_device_class = SensorDeviceClass.TIMESTAMP
@@ -174,6 +175,11 @@ class NextWindowSensor(SailorEntity, SensorEntity):
             "end": window.end.isoformat(),
             "score": window.score,
         }
+
+    def next_change(self) -> datetime | None:
+        """Return when the window shown ends."""
+        found = self._next()
+        return found[2].end if found else None
 
 
 @dataclass(frozen=True, kw_only=True)

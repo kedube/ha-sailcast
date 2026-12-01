@@ -166,7 +166,8 @@
     "stop_tracking": "Stop watching",
     "removed": "Removed from {calendar}",
     "stopped": "SailCast stopped watching it",
-    "not_yours": "Only an administrator, or {sailor} signed in as themselves, can take it out."
+    "not_yours": "Only an administrator, or {sailor} signed in as themselves, can take it out.",
+    "calendar_locked": "You can't change {calendar}, so only an administrator can take it out."
   },
   "add": {
     "title": "Add to a calendar",
@@ -215,6 +216,9 @@
     "off_chip": "Add windows to a calendar automatically",
     "off_row": "Off. {sailor} adds windows one at a time.",
     "change": "Change",
+    "details": "Details",
+    "read_only": "Only an administrator can change automatic adding, but you can put back days you took out.",
+    "skipped_saved": "SailCast can add {sailor}'s windows on those days again",
     "set_up": "Set up",
     "saved_on": "Automatic calendar on for {sailor}",
     "saved_off": "Automatic calendar off for {sailor}"
@@ -469,6 +473,7 @@
     "comfort_hint": "Comfort changes scores, never a safety rating.",
     "user": "Home Assistant user",
     "no_user": "None",
+    "inactive_user": "A deactivated user",
     "user_hint": "SailCast opens on this sailor for them."
   },
   "hours": {
@@ -550,8 +555,10 @@
       "gust": "Gusts",
       "wind_direction": "Wind direction",
       "temperature": "Air temperature",
-      "water_temperature": "Water temperature"
+      "water_temperature": "Water temperature",
+      "lightning": "Lightning distance"
     },
+    "lightning_hint": "The distance to the latest strike, such as from Blitzortung, a Tempest or an Ecowitt station. A strike within {distance} makes every hour dangerous, for every boat, until 30 minutes after it.",
     "fetch_km": "Open water upwind (km)",
     "fetch_miles": "Open water upwind (mi)",
     "fetch_hint": "Optional. SailCast measures the open water each way from the map; set one distance here only to override it.",
@@ -586,7 +593,8 @@
     "boat_in_use": "{sailor} sails only this boat. Give them another boat first.",
     "fetch_out_of_range": "Make the open water between 0.05 and 100 km (about 0.03 to 60 miles).",
     "invalid_sensor": "Pick a sensor for each reading, or none.",
-    "notes_too_long": "Use 500 characters or fewer."
+    "notes_too_long": "Use 500 characters or fewer.",
+    "invalid_source": "Pick one of the suggested sources, or none."
   },
   "limits": {
     "wind": "Wind",
@@ -629,6 +637,7 @@
     "gusts": "gusts {gust} kt",
     "gusty": "gusty, {spread} kt over the mean",
     "waves": "waves {height}",
+    "waves_unknown": "waves unknown",
     "steep_waves": "steep, short waves",
     "wind_against_flood": "wind against the flood ({current} kt)",
     "wind_against_ebb": "wind against the ebb ({current} kt)",
@@ -637,6 +646,7 @@
     "visibility": "visibility {visibility} nm",
     "thunderstorms": "thunderstorms forecast",
     "thunderstorms_possible": "thunderstorms possible",
+    "lightning": "lightning {distance} away",
     "visibility_measured": "visibility {visibility} nm, measured nearby"
   },
   "level": {

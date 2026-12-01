@@ -166,7 +166,8 @@
     "stop_tracking": "停止跟踪",
     "removed": "已从 {calendar} 中移除",
     "stopped": "SailCast 已停止跟踪",
-    "not_yours": "只有管理员，或以自己账户登录的 {sailor}，才能将其从日历中移除。"
+    "not_yours": "只有管理员，或以自己账户登录的 {sailor}，才能将其从日历中移除。",
+    "calendar_locked": "您无法更改 {calendar}，因此只有管理员才能将其移除。"
   },
   "add": {
     "title": "添加到日历",
@@ -215,6 +216,9 @@
     "off_chip": "自动将窗口添加到日历",
     "off_row": "已关闭。{sailor} 逐个手动添加窗口。",
     "change": "更改",
+    "details": "详情",
+    "read_only": "只有管理员可以更改自动添加，但您可以恢复您已移除的日子。",
+    "skipped_saved": "SailCast 可以再次在这些日子添加 {sailor} 的窗口",
     "set_up": "设置",
     "saved_on": "已为 {sailor} 开启自动日历",
     "saved_off": "已为 {sailor} 关闭自动日历"
@@ -469,6 +473,7 @@
     "comfort_hint": "舒适度只影响评分，绝不影响安全评级。",
     "user": "Home Assistant 用户",
     "no_user": "无",
+    "inactive_user": "已停用的用户",
     "user_hint": "该用户打开 SailCast 时，会默认显示此帆船手。"
   },
   "hours": {
@@ -550,8 +555,10 @@
       "gust": "阵风",
       "wind_direction": "风向",
       "temperature": "气温",
-      "water_temperature": "水温"
+      "water_temperature": "水温",
+      "lightning": "闪电距离"
     },
+    "lightning_hint": "与最近一次雷击的距离，例如来自 Blitzortung，或 Tempest、Ecowitt 气象站。如果 {distance} 以内有雷击，直到雷击后 30 分钟，每个小时对任何船都评为“危险”。",
     "fetch_km": "上风开阔水面（公里）",
     "fetch_miles": "上风开阔水面（英里）",
     "fetch_hint": "可选。SailCast 会根据地图测量各个方向的开阔水面；只有需要用一个固定距离替代测量结果时，才在此设置。",
@@ -586,7 +593,8 @@
     "boat_in_use": "{sailor} 只驾驶这条船。请先为其添加另一条船。",
     "fetch_out_of_range": "请将开阔水面设为 0.05 至 100 公里（约 0.03 至 60 英里）。",
     "invalid_sensor": "请为每项读数选择一个传感器，或选择“无”。",
-    "notes_too_long": "请使用不超过 500 个字符。"
+    "notes_too_long": "请使用不超过 500 个字符。",
+    "invalid_source": "请选择一个建议的来源，或选择“无”。"
   },
   "limits": {
     "wind": "风速",
@@ -629,6 +637,7 @@
     "gusts": "阵风 {gust} 节",
     "gusty": "阵风明显，比平均风速高 {spread} 节",
     "waves": "浪高 {height}",
+    "waves_unknown": "浪高未知",
     "steep_waves": "短促陡浪",
     "wind_against_flood": "风与涨潮流相逆（{current} 节）",
     "wind_against_ebb": "风与落潮流相逆（{current} 节）",
@@ -637,6 +646,7 @@
     "visibility": "能见度 {visibility} 海里",
     "thunderstorms": "预报有雷暴",
     "thunderstorms_possible": "可能有雷暴",
+    "lightning": "闪电距离 {distance}",
     "visibility_measured": "能见度 {visibility} 海里（附近实测）"
   },
   "level": {

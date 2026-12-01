@@ -30,6 +30,9 @@ export interface Connection {
     callback: (message: T) => void,
     subscribe: Record<string, unknown>,
   ): Promise<() => Promise<void>>;
+  /** "ready" comes after the connection is back from being lost. */
+  addEventListener?(event: "ready", callback: () => void): void;
+  removeEventListener?(event: "ready", callback: () => void): void;
 }
 
 /** A safety rating, from best to worst. */
@@ -40,8 +43,9 @@ export type WaterType = "open_coast" | "bay" | "river" | "lake";
 export type Theme = "auto" | "day" | "night";
 export type View = "week" | "day" | "map" | "settings";
 export type SourceKey = "tide_station" | "current_station" | "marine_zone" | "buoy" | "airport";
-/** Readings a spot can take from your own sensors. */
-export type SensorKey = "wind" | "gust" | "wind_direction" | "temperature" | "water_temperature";
+/** Your own sensors: readings, and a lightning sensor's distance to the latest strike. */
+export type SensorKey =
+  "wind" | "gust" | "wind_direction" | "temperature" | "water_temperature" | "lightning";
 export type ReadingKind = "sensors" | "buoy" | "airport";
 /** Where an hour's waves come from: the ocean model, the model from a sheltered direction, or worked out from the fetch. */
 export type WaveSource = "model" | "sheltered" | "estimate";

@@ -37,6 +37,7 @@ from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.sailcast.const import DOMAIN, NAME
 from custom_components.sailcast.planner import EVENT_PLANNED_SAIL_CHANGED, Planner
+from custom_components.sailcast.providers import ProviderError
 from custom_components.sailcast.scoring import Window
 from custom_components.sailcast.storage import DATA_STORE, PlannedSail
 from custom_components.sailcast.wording import Wording
@@ -729,3 +730,259 @@ async def test_removed_boat_in_a_calendar_that_cannot_delete(
     assert len(club.events) == 2
     assert store.planned == []
     assert store.skipped("sailor_alex") == {SATURDAY.date(), SUNDAY.date()}
+
+
+async def test_no_forecast_leaves_automatic_events(
+    hass: HomeAssistant,
+    family: str,
+    sources: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Days without a forecast keep their events: no forecast isn't no window.
+
+    After a settings change, SailCast loads again and fetches the forecast
+    again. If Open-Meteo is down then, the events stay as they are.
+    """
+    entry = await setup(hass, freezer, alex(auto_calendar=AUTO))
+    before = await events(hass, family)
+    assert len(before) == 2
+    with patch(
+        "custom_components.sailcast.coordinator.open_meteo.async_get_forecast",
+        side_effect=ProviderError("Open-Meteo is down"),
+    ):
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert await events(hass, family) == before
+        assert len(hass.data[DATA_STORE].planned) == 2
+
+
+async def test_no_waves_leaves_automatic_events(
+    hass: HomeAssistant,
+    family: str,
+    sources: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Days whose waves aren't known keep their events too.
+
+    Such hours are at best caution and make no window, so waves that can't be
+    had, here the river's without its measured shoreline, mustn't look like
+    the windows going.
+    """
+    entry = await setup(hass, freezer, alex(auto_calendar=AUTO))
+    before = await events(hass, family)
+    assert [event["summary"] for event in before] == ["Sailing: River"] * 2
+    results = entry.runtime_data.results
+    with patch(
+        "custom_components.sailcast.shoreline.Shorelines.get", return_value=None
+    ):
+        await results.async_refresh()
+        river = results.data.conditions["spot_river"]
+        assert all(hour.wave_height is None for hour in river.hours)
+        await planner(entry).async_sync()
+    assert await events(hass, family) == before
+    assert len(hass.data[DATA_STORE].planned) == 2
+
+
+async def test_usual_boat_changed(
+    hass: HomeAssistant,
+    family: str,
+    sources: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """An automatic event follows the sailor's usual boat, and says which it is.
+
+    The cruiser's Saturday window starts an hour later than the keelboat's.
+    """
+    entry = await setup(hass, freezer, alex(auto_calendar=AUTO | {"days": ["sat"]}))
+    subentry = entry.subentries["sailor_alex"]
+    hass.config_entries.async_update_subentry(
+        entry,
+        subentry,
+        data=dict(subentry.data) | {"boats": ["boat_cruiser", "boat_keelboat"]},
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    (sail,) = hass.data[DATA_STORE].planned
+    assert sail.boat == "boat_cruiser"
+    (event,) = await events(hass, family)
+    assert event["start"] == "2026-11-07T14:00:00-08:00"
+    assert event["description"].startswith("SailCast forecast for Alex in the Cruiser")
+
+
+class OfflineCalendar(StandInCalendar):
+    """A CalDAV calendar whose server can't be reached: reading it raises.
+
+    Home Assistant's CalDAV calendar lets the connection error through. Adding
+    an event raises one of the calendar's own errors here, as some do.
+    """
+
+    offline = False
+
+    async def async_get_events(
+        self, hass: HomeAssistant, start_date: datetime, end_date: datetime
+    ) -> list[CalendarEvent]:
+        """Return the events between two times, unless the server is gone."""
+        if self.offline:
+            raise ConnectionError("The CalDAV server can't be reached")
+        return await super().async_get_events(hass, start_date, end_date)
+
+    async def async_create_event(self, **kwargs: Any) -> None:
+        """Add an event, unless the server is gone."""
+        if self.offline:
+            raise ConnectionError("The CalDAV server can't be reached")
+        await super().async_create_event(**kwargs)
+
+
+async def test_one_calendar_failing(
+    hass: HomeAssistant,
+    family: str,
+    sources: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A calendar that fails with any error doesn't hold up the other sailors."""
+    club = OfflineCalendar("Club", CalendarEntityFeature.CREATE_EVENT)
+    await hass.data[DATA_COMPONENT].async_add_entities([club])
+    blake = ConfigSubentryData(
+        **(
+            SAILOR
+            | {
+                "subentry_id": "sailor_blake",
+                "title": "Blake",
+                "data": SAILOR["data"] | {"auto_calendar": AUTO},
+            }
+        )
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title=NAME,
+        data={},
+        subentries_data=[
+            HARBOR,
+            BAY,
+            RIVER,
+            KEELBOAT,
+            CRUISER,
+            alex(auto_calendar=AUTO | {"calendar": "calendar.club"}),
+            blake,
+        ],
+    )
+    entry.add_to_hass(hass)
+    freezer.move_to(RECORDED)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    store = hass.data[DATA_STORE]
+    assert len(club.events) == 2
+    # Each takes Saturday out in the panel, then puts it back.
+    for sailor in ("sailor_alex", "sailor_blake"):
+        saturday = next(sail for sail in store.planned if sail.sailor == sailor)
+        await planner(entry).async_remove(saturday)
+        store.set_skipped(sailor, [])
+
+    club.offline = True
+    await planner(entry).async_sync()
+    # Blake's Saturday goes back in although Alex's calendar can't be read,
+    # or take Alex's back.
+    assert len([sail for sail in store.planned if sail.sailor == "sailor_blake"]) == 2
+    assert len(await events(hass, family)) == 2
+    assert len([sail for sail in store.planned if sail.sailor == "sailor_alex"]) == 1
+
+
+class GoogleCalendar(StandInCalendar):
+    """A calendar that refreshes from its server after deleting, as Google's does.
+
+    With a `gate`, the refresh waits for it.
+    """
+
+    gate: asyncio.Event | None = None
+    refreshing = False
+
+    async def async_delete_event(
+        self,
+        uid: str,
+        recurrence_id: str | None = None,
+        recurrence_range: str | None = None,
+    ) -> None:
+        """Delete an event, then refresh."""
+        await super().async_delete_event(uid, recurrence_id, recurrence_range)
+        if self.gate is not None:
+            self.refreshing = True
+            await self.gate.wait()
+
+
+async def test_cancelled_while_moving(
+    hass: HomeAssistant,
+    family: str,
+    sources: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A move by deleting and adding finishes even if SailCast unloads midway.
+
+    Otherwise the day would be left without its event, and taken for a day
+    someone took out.
+    """
+    google = GoogleCalendar(
+        "Flaky",
+        CalendarEntityFeature.CREATE_EVENT | CalendarEntityFeature.DELETE_EVENT,
+    )
+    await hass.data[DATA_COMPONENT].async_add_entities([google])
+    entry = await setup(hass, freezer, alex(auto_calendar=FLAKY))
+    store = hass.data[DATA_STORE]
+    (sail,) = store.planned
+    google.gate = asyncio.Event()
+    with patch.object(Planner, "_best_window", return_value=("spot_river", LATER)):
+        syncing = hass.async_create_task(planner(entry).async_sync())
+        for _ in range(100):
+            if google.refreshing:
+                break
+            await asyncio.sleep(0)
+        assert google.refreshing
+        # Unloading cancels the sync while the calendar refreshes.
+        syncing.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await syncing
+        google.gate.set()
+        for _ in range(10):
+            await asyncio.sleep(0)
+        assert [event.start for event in google.events] == [LATER.start]
+        assert sail.start == LATER.start
+
+        await planner(entry).async_sync()
+    assert store.planned == [sail]
+    assert sail.uid == google.events[0].uid
+    assert store.skipped("sailor_alex") == set()
+
+
+async def test_days_no_longer_chosen(
+    hass: HomeAssistant,
+    family: str,
+    sources: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Events on days no longer chosen are taken out, until 6 PM the evening before.
+
+    Alex's events are on Saturday and Sunday, five and six days ahead.
+    """
+    entry = await setup(hass, freezer, alex(auto_calendar=AUTO))
+    subentry = entry.subentries["sailor_alex"]
+
+    async def change(auto: dict[str, Any] | None) -> list[str]:
+        hass.config_entries.async_update_subentry(
+            entry, subentry, data=dict(subentry.data) | {"auto_calendar": auto}
+        )
+        await hass.async_block_till_done(wait_background_tasks=True)
+        return [event["start"] for event in await events(hass, family)]
+
+    # Sunday is left out, then fewer days ahead leave out Saturday too.
+    assert await change(AUTO | {"days": ["sat"]}) == ["2026-11-07T13:00:00-08:00"]
+    assert await change(AUTO | {"days": ["sat"], "ahead": 4}) == []
+    assert hass.data[DATA_STORE].planned == []
+    assert hass.data[DATA_STORE].skipped("sailor_alex") == set()
+
+    # Turned off from 6 PM on Friday, Saturday's event stays and is watched.
+    assert await change(AUTO) == [
+        "2026-11-07T13:00:00-08:00",
+        "2026-11-08T13:00:00-08:00",
+    ]
+    freezer.move_to(datetime(2026, 11, 7, 2, 5, tzinfo=UTC))
+    assert await change(None) == ["2026-11-07T13:00:00-08:00"]
+    (sail,) = hass.data[DATA_STORE].planned
+    assert sail.start == SATURDAY

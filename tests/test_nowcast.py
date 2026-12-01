@@ -14,7 +14,9 @@ from custom_components.sailcast.nowcast import (
     BUOY,
     SENSORS,
     Observation,
+    Strike,
     latest,
+    lightning,
     nudge,
 )
 from custom_components.sailcast.profiles import SizeClass, Skill
@@ -262,3 +264,89 @@ def test_reading_between_hours() -> None:
         rows(), latest([airport], now), forecast=None, marine=None, now=now
     )
     assert adjustments[0].difference == pytest.approx(0.0)
+
+
+def test_visibility_on_the_water_comes_first() -> None:
+    """Fog the buoy reads isn't cleared by a clear airport inland."""
+    hours = rows()
+    for hour in hours:
+        hour["visibility"] = 700.0
+    now = NOON + timedelta(minutes=40)
+    buoy = Observation(BUOY, "46258", readings(visibility=370.0))
+    airport = Observation(AIRPORT, "KSAN", readings(visibility=16_093.0))
+    chosen = latest([airport, buoy], now)
+    assert chosen["visibility"][0] is buoy
+    nudge(hours, chosen, forecast=None, marine=None, now=now)
+    assert hours[2]["visibility"] == 370.0
+    conditions = Hour(**(hours[2] | {"daylight": True}))
+    for size in SizeClass:
+        assert rate(conditions, size, Skill.ADVANCED).level is Level.DANGEROUS
+
+
+def test_an_airport_can_only_lower_visibility() -> None:
+    """A clear airport leaves forecast fog alone; a foggy one lowers it."""
+    now = NOON + timedelta(minutes=40)
+    foggy = rows()
+    for hour in foggy:
+        hour["visibility"] = 700.0
+    clear = Observation(AIRPORT, "KSAN", readings(visibility=16_093.0))
+    nudge(foggy, latest([clear], now), forecast=None, marine=None, now=now)
+    assert foggy[2]["visibility"] == 700.0
+    assert "visibility_measured" not in foggy[2]
+    # Lower than the forecast, it counts, and as measured.
+    murky = Observation(AIRPORT, "KSAN", readings(visibility=400.0))
+    nudge(foggy, latest([murky], now), forecast=None, marine=None, now=now)
+    assert foggy[2]["visibility"] == 400.0
+    assert foggy[2]["visibility_measured"] is True
+
+
+def test_buoy_wave_period() -> None:
+    """A buoy's period can shorten the spot's any amount, lengthen it by a quarter."""
+    there = Marine(
+        times=TIMES,
+        values={"wave_height": (1.0,) * len(TIMES), "wave_period": (8.0,) * len(TIMES)},
+    )
+    shorter, longer = rows(), rows()
+    for hour in (*shorter, *longer):
+        hour["wave_period"] = 8.0
+    nudge(
+        shorter,
+        latest(
+            [Observation(BUOY, "46258", readings(wave_period=2.0), marine=there)], NOON
+        ),
+        forecast=None,
+        marine=None,
+        now=NOON,
+    )
+    assert shorter[2]["wave_period"] == pytest.approx(8 - 6 * (1 - 20 / 360))
+    assert shorter[2]["adjusted"] == ("wave_period",)
+    nudge(
+        longer,
+        latest(
+            [Observation(BUOY, "46258", readings(wave_period=16.0), marine=there)], NOON
+        ),
+        forecast=None,
+        marine=None,
+        now=NOON,
+    )
+    assert longer[2]["wave_period"] == pytest.approx(10.0)
+
+
+def test_lightning() -> None:
+    """A strike within 10 miles marks the hours until 30 minutes after it."""
+    now = NOON + timedelta(minutes=50)
+    hours = rows()
+    lightning(hours, Strike(9.0, NOON + timedelta(minutes=45)), now)
+    assert [hour.get("lightning") for hour in hours[1:5]] == [None, 9.0, 9.0, None]
+    # A nearer strike counts; a strike time ahead of the clock counts as now.
+    lightning(hours, Strike(2.0, now + timedelta(hours=3)), now)
+    assert [hour.get("lightning") for hour in hours[1:5]] == [None, 2.0, 2.0, None]
+    # Too far, not a number, or long enough ago: nothing.
+    for strike in (
+        Strike(16.2, now),
+        Strike(math.nan, now),
+        Strike(1.0, now - timedelta(minutes=30)),
+    ):
+        untouched = rows()
+        lightning(untouched, strike, now)
+        assert not any(hour.get("lightning") for hour in untouched)

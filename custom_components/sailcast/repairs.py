@@ -1,10 +1,12 @@
 """Repair issues: what only you can fix, in Settings → System → Repairs.
 
 SailCast raises an issue when a spot's pin is on land, when a buoy, airport or
-one of your sensors has sent nothing for half a day, when a tide or current
-source has failed for a day, when WorldTides' key is missing or refused, and
-when Open-Meteo's free daily calls run low. Each issue clears itself once
-things are right again.
+one of your sensors has sent nothing for half a day, when Open-Meteo's wave
+forecast has failed for half a day, when a tide or current source has failed
+for a day, when WorldTides' key is missing or refused, and when Open-Meteo's
+free daily calls run low. Each issue clears itself once things are right
+again. The times they count from are saved, so a reload or restart doesn't
+start them again.
 """
 
 from __future__ import annotations
@@ -30,6 +32,8 @@ if TYPE_CHECKING:
 QUIET: Final = timedelta(hours=12)
 # Tide and current predictions are fetched daily, so a day of failures counts.
 FAILING: Final = timedelta(days=1)
+# Marine data is fetched every three hours; half a day is four tries.
+MARINE_FAILING: Final = timedelta(hours=12)
 PROVIDERS: Final = {
     tides.NOAA: "NOAA",
     tides.CHS: "Canadian Hydrographic Service",
@@ -48,10 +52,12 @@ def async_update_issues(hass: HomeAssistant, data: SailCastData, now: datetime) 
     """Raise the issues that apply now, and clear the rest."""
     wanted: Issues = {}
     _pins_on_land(data, wanted)
-    _quiet_stations(data, now, wanted)
+    watched = _quiet_stations(data, now, wanted)
+    watched |= _quiet_sensors(hass, data, now, wanted)
+    data.saved.keep_heard(watched)
+    _failing_marine(data, now, wanted)
     _failing_predictions(data, now, wanted)
     _worldtides_key(data, wanted)
-    _quiet_sensors(hass, data, now, wanted)
     if data.budget.today >= SLOW_DOWN_AT:
         # A narrow space between thousands reads the same in every language;
         # a comma would read as a decimal in most of Europe.
@@ -77,13 +83,14 @@ def _pins_on_land(data: SailCastData, wanted: Issues) -> None:
             wanted[f"pin_on_land_{spot.id}"] = ("pin_on_land", {"spot": spot.name})
 
 
-def _quiet_stations(data: SailCastData, now: datetime, wanted: Issues) -> None:
-    observations = data.sources.observations
-    observed = observations.data or Observed()
+def _quiet_stations(data: SailCastData, now: datetime, wanted: Issues) -> set[str]:
+    """Raise an issue for each buoy and airport quiet for long; return their keys."""
+    observed = data.sources.observations.data or Observed()
     spots = list(data.profiles.spots.values())
-    for key, station in stations(data.profiles).items():
+    watched = stations(data.profiles)
+    for key, station in watched.items():
         latest = (observed.readings.get(key) or Readings()).latest
-        if now - (latest or observations.started) < QUIET:
+        if now - data.saved.heard_from(key, latest, now) < QUIET:
             continue
         users = [spot for spot in spots if getattr(spot, station.kind) == station.id]
         wanted[f"quiet_{station.kind}_{station.id}"] = (
@@ -93,6 +100,15 @@ def _quiet_stations(data: SailCastData, now: datetime, wanted: Issues) -> None:
                 "spots": _names(users),
             },
         )
+    return set(watched)
+
+
+def _failing_marine(data: SailCastData, now: datetime, wanted: Issues) -> None:
+    since = data.sources.marine.failing.get("marine")
+    users = [spot for spot in data.profiles.spots.values() if spot.open_water]
+    if since is None or now - since < MARINE_FAILING or not users:
+        return
+    wanted["failing_marine"] = ("failing_marine", {"spots": _names(users)})
 
 
 def _failing_predictions(data: SailCastData, now: datetime, wanted: Issues) -> None:
@@ -125,7 +141,7 @@ def _failing_predictions(data: SailCastData, now: datetime, wanted: Issues) -> N
             {
                 "station": station,
                 "spots": _names(users),
-                "provider": PROVIDERS[provider],
+                "provider": PROVIDERS.get(provider, provider),
             },
         )
 
@@ -153,24 +169,31 @@ def _worldtides_key(data: SailCastData, wanted: Issues) -> None:
 
 def _quiet_sensors(
     hass: HomeAssistant, data: SailCastData, now: datetime, wanted: Issues
-) -> None:
+) -> set[str]:
+    """Raise an issue for each sensor quiet for long; return their keys.
+
+    A sensor that's missing or unavailable counts from when it last
+    reported, as saved, since a restart sets its state's times afresh. A
+    lightning sensor is left out: it's quiet until there's lightning.
+    """
     sensors: dict[str, list[Spot]] = {}
     for spot in data.profiles.spots.values():
-        for entity_id in spot.sensors.values():
+        for entity_id in spot.reading_sensors.values():
             sensors.setdefault(entity_id, []).append(spot)
     for entity_id, users in sensors.items():
         state = hass.states.get(entity_id)
-        if state is None:
-            since = data.sources.observations.started
-        elif state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
-            since = state.last_changed
-        else:
-            since = state.last_reported
+        reported = (
+            None
+            if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+            else state.last_reported
+        )
+        since = data.saved.heard_from(f"sensor:{entity_id}", reported, now)
         if now - since >= QUIET:
             wanted[f"quiet_sensor_{entity_id}"] = (
                 "quiet_sensor",
                 {"sensor": entity_id, "spots": _names(users)},
             )
+    return {f"sensor:{entity_id}" for entity_id in sensors}
 
 
 @callback

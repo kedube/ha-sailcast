@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 import math
+import re
 from types import MappingProxyType
 from typing import Any, Final
 
@@ -94,6 +95,45 @@ MAX_TITLE: Final = 80
 BUDGET_SPENT: Final = (
     "Open-Meteo's free daily calls are nearly used up, so the wind map is back tomorrow"
 )
+# A date's own hours can be set up to a year ahead.
+HOURS_AHEAD: Final = timedelta(days=366)
+# Skipped days are only ever as far ahead as automatic adding reaches, and a
+# list of them is a few days long.
+SKIPPED_AHEAD: Final = timedelta(days=max(profiles.AHEAD_DAYS))
+MAX_SKIPPED: Final = 14
+# The longest preference, such as a calendar's entity ID.
+MAX_PREFERENCE: Final = 255
+# What a spot's sources look like, as the suggestions give them: a station's
+# or buoy's code, a provider's own station or area after its prefix, or a
+# provider asked about the pin itself.
+_CODE: Final = r"[A-Za-z0-9]{1,16}"
+_AFTER_PREFIX: Final = r"[^\s:]{1,100}"
+SOURCE_IDS: Final = {
+    CONF_TIDE_STATION: re.compile(
+        "|".join(
+            (
+                _CODE,
+                *(
+                    f"{re.escape(prefix)}:{_AFTER_PREFIX}"
+                    for prefix in (tide_sources.CHS, tide_sources.RWS)
+                ),
+                *(re.escape(source) for source in tide_sources.BY_POSITION),
+            )
+        )
+    ),
+    CONF_CURRENT_STATION: re.compile(rf"{_CODE}(_\d{{1,3}})?"),
+    CONF_MARINE_ZONE: re.compile(
+        "|".join(
+            (
+                _CODE,
+                *(re.escape(source) for source in alert_sources.AT_PIN),
+                rf"{re.escape(alert_sources.ECCC)}:[^\s/:]{{1,40}}(/[^/:]{{1,100}})?",
+            )
+        )
+    ),
+    CONF_BUOY: re.compile(_CODE),
+    CONF_AIRPORT: re.compile(_CODE),
+}
 
 
 def _time_of_day(value: Any) -> str | None:
@@ -347,7 +387,9 @@ def ws_forecast(
     now = dt_util.utcnow()
     spot = outlook.spot
     fetched = data.sources.forecast.fetched
-    sensors = ha_entity.read(hass, spot.sensors) if spot.sensors else None
+    sensors = (
+        ha_entity.read(hass, spot.reading_sensors) if spot.reading_sensors else None
+    )
     shoreline = conditions.shoreline
     result = week(outlook, boat, conditions, now) | {
         "fetched": fetched.isoformat() if fetched else None,
@@ -549,7 +591,13 @@ def ws_preferences_get(
 @websocket_api.websocket_command(
     {
         probatio.Required("type"): "sailcast/preferences/set",
-        **{probatio.Optional(key): probatio.Maybe(cv.string) for key in PREFERENCES},
+        # Only the preferences there are, each a short text.
+        **{
+            probatio.Optional(key): probatio.Maybe(
+                probatio.All(cv.string, probatio.Length(max=MAX_PREFERENCE))
+            )
+            for key in PREFERENCES
+        },
     }
 )
 @callback
@@ -647,6 +695,7 @@ async def _async_check(
     if kind == SUBENTRY_SPOT:
         data[CONF_NOTES] = data[CONF_NOTES].strip()
         errors.update(profiles.check_spot(data))
+        errors.update(_check_sources(data))
         for key in (CONF_OFFSHORE, CONF_EXPOSED):
             data[key] = profiles.in_order(data[key], DIRECTIONS)
         return errors
@@ -672,6 +721,19 @@ async def _async_check(
         if entity is None or not supports(entity, CalendarEntityFeature.CREATE_EVENT):
             errors[CONF_CALENDAR] = "calendar_read_only"
     return errors
+
+
+def _check_sources(data: dict[str, Any]) -> dict[str, str]:
+    """Return the sources that don't look like any the suggestions give.
+
+    One that doesn't, such as a tide station with an unknown prefix, would
+    stop the predictions for every spot.
+    """
+    return {
+        key: "invalid_source"
+        for key, pattern in SOURCE_IDS.items()
+        if (value := data.get(key)) is not None and not pattern.fullmatch(value)
+    }
 
 
 @websocket_api.websocket_command(
@@ -934,21 +996,45 @@ def ws_planned_list(
     {
         probatio.Required("type"): "sailcast/planned/skipped",
         probatio.Required("sailor"): cv.string,
-        probatio.Required("days"): [cv.date],
+        probatio.Required("days"): probatio.All(
+            [cv.date], probatio.Length(max=MAX_SKIPPED)
+        ),
     }
 )
-@websocket_api.require_admin
 @callback
 def ws_planned_skipped(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Set the days a sailor took out, so the others can be added again."""
+    """Set the days a sailor took out, so the others can be added again.
+
+    Administrators can set any sailor's. Other users can put back days the
+    sailor linked to them took out, as they can take days out. Days that
+    have passed are dropped, and none can be further ahead than automatic
+    adding reaches.
+    """
     if (data := _data(hass, connection, msg)) is None:
         return
-    days: list[date] = msg["days"]
-    data.planner.store.set_skipped(msg["sailor"], days)
+    sailor = data.profiles.sailors.get(msg["sailor"])
+    if sailor is None:
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_FOUND, "Unknown sailor")
+        return
+    if not _acts_for(connection, sailor):
+        raise Unauthorized
+    store = data.planner.store
+    today = dt_util.now().date()
+    days: set[date] = {day for day in msg["days"] if day >= today}
+    if any(day > today + SKIPPED_AHEAD for day in days):
+        connection.send_error(
+            msg["id"],
+            websocket_api.ERR_INVALID_FORMAT,
+            "Automatic adding doesn't reach that far ahead",
+        )
+        return
+    if not connection.user.is_admin and not days <= store.skipped(sailor.id):
+        raise Unauthorized
+    store.set_skipped(sailor.id, days)
     entry = _entry(hass)
     if entry is not None:
         entry.async_create_background_task(
@@ -977,7 +1063,8 @@ def ws_hours(
     """Set a sailor's hours for one date, such as a day off, or undo it.
 
     Administrators can change any sailor's, and other users the sailor the
-    panel opens on for them. A date that has passed can't be changed.
+    panel opens on for them. A date that has passed can't be changed, nor
+    one more than a year ahead.
     """
     if (data := _data(hass, connection, msg)) is None:
         return
@@ -988,9 +1075,15 @@ def ws_hours(
     if not _acts_for(connection, sailor):
         raise Unauthorized
     day: date = msg["date"]
-    if day < dt_util.now().date():
+    today = dt_util.now().date()
+    if day < today:
         connection.send_error(
             msg["id"], websocket_api.ERR_INVALID_FORMAT, "That date has passed"
+        )
+        return
+    if day > today + HOURS_AHEAD:
+        connection.send_error(
+            msg["id"], websocket_api.ERR_INVALID_FORMAT, "That date is too far ahead"
         )
         return
     store = hass.data[DATA_STORE]

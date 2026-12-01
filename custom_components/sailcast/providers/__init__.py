@@ -9,7 +9,9 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta, tzinfo
+import json
+import math
 from typing import Any, Final
 
 import aiohttp
@@ -19,6 +21,12 @@ USER_AGENT: Final = (
     "SailCast for Home Assistant (https://github.com/kedube/ha-sailcast)"
 )
 TIMEOUT: Final = 30
+# The most of an answer that's read: far more than any needs, so a broken
+# or endless one can't fill memory.
+MAX_BYTES: Final = 16 * 1024 * 1024
+# How much of an error's body is read for its message.
+ERROR_BYTES: Final = 1024
+_CHUNK: Final = 65536
 
 
 class ProviderError(Exception):
@@ -64,6 +72,7 @@ class Station:
     """A tide or current station.
 
     `code` is the number people know a station by, where that isn't its ID.
+    `depth` is how far below the surface a current station's depth bin is.
     """
 
     id: str
@@ -71,6 +80,7 @@ class Station:
     latitude: float
     longitude: float
     code: str | None = None
+    depth: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,10 +142,12 @@ async def fetch_json(
     *,
     headers: Mapping[str, str] | None = None,
     body: Any = None,
+    most: int = MAX_BYTES,
 ) -> Any:
     """Return a URL's JSON, posting `body` as JSON if there is one.
 
-    Any failure raises ProviderError.
+    An empty answer, such as 204 No Content, is None. An answer over `most`
+    bytes, and any other failure, raises ProviderError.
     """
     try:
         async with (
@@ -149,11 +161,17 @@ async def fetch_json(
             ) as response,
         ):
             if response.status >= 400:
-                detail = (await response.text())[:200]
+                detail = await _error_detail(response)
                 raise ProviderError(f"{url} returned {response.status}: {detail}")
-            return await response.json(content_type=None)
+            text = await read_body(response, most, url)
     except (aiohttp.ClientError, TimeoutError, ValueError) as err:
         raise ProviderError(f"{url}: {str(err) or type(err).__name__}") from err
+    if not text.strip():
+        return None
+    try:
+        return json.loads(text)
+    except ValueError as err:
+        raise ProviderError(f"{url}: {err}") from err
 
 
 async def fetch_bytes(
@@ -162,12 +180,14 @@ async def fetch_bytes(
     *,
     headers: Mapping[str, str] | None = None,
     limit: int | None = None,
+    most: int = MAX_BYTES,
     wait: float = TIMEOUT,
 ) -> bytes:
     """Return a URL's body, or its first `limit` bytes. Failures raise ProviderError.
 
     A server that ignores a Range header sends the whole file, so the limit
-    also stops reading early.
+    also stops reading early. Without a limit, a body over `most` bytes is
+    an error.
     """
     try:
         async with (
@@ -179,10 +199,11 @@ async def fetch_bytes(
             if response.status >= 400:
                 raise ProviderError(f"{url} returned {response.status}")
             if limit is None:
-                return await response.read()
+                return await read_body(response, most, url)
+            stream = response.content
             chunks: list[bytes] = []
             remaining = limit
-            while remaining > 0 and (chunk := await response.content.read(remaining)):
+            while remaining > 0 and (chunk := await stream.read(remaining)):
                 chunks.append(chunk)
                 remaining -= len(chunk)
             return b"".join(chunks)
@@ -190,6 +211,61 @@ async def fetch_bytes(
         raise ProviderError(f"{url}: {str(err) or type(err).__name__}") from err
 
 
+async def read_body(response: aiohttp.ClientResponse, most: int, name: str) -> bytes:
+    """Return a response's body, raising ProviderError once it's over `most` bytes.
+
+    `name` says where it came from, for the error.
+    """
+    stream = response.content
+    chunks: list[bytes] = []
+    size = 0
+    while chunk := await stream.read(_CHUNK):
+        size += len(chunk)
+        if size > most:
+            raise ProviderError(f"{name} sent more than {most:,} bytes")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+async def _error_detail(response: aiohttp.ClientResponse) -> str:
+    """Return the start of an error's body, for its message."""
+    try:
+        start = await response.content.read(ERROR_BYTES)
+    except aiohttp.ClientError, TimeoutError:
+        return ""
+    return start.decode("utf-8", "replace")[:200]
+
+
 def from_unix(seconds: float) -> datetime:
-    """Return an aware UTC time from Unix seconds."""
-    return datetime.fromtimestamp(seconds, UTC)
+    """Return an aware UTC time from Unix seconds; one out of range is a ValueError."""
+    try:
+        return datetime.fromtimestamp(seconds, UTC)
+    except (OverflowError, OSError) as err:
+        raise ValueError(f"{seconds} is out of range") from err
+
+
+def parse_time(value: str) -> datetime:
+    """Return an ISO 8601 time, which must give its offset from UTC.
+
+    A time without one can't be placed, so it's a ValueError.
+    """
+    when = datetime.fromisoformat(value)
+    if when.utcoffset() is None:
+        raise ValueError(f"{value} has no offset from UTC")
+    return when
+
+
+def finite(value: Any) -> float | None:
+    """Return a number as a float, or None if it's NaN or infinite.
+
+    Anything that isn't a number raises ValueError or TypeError.
+    """
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
+def end_of_next_day(when: datetime, zone: tzinfo) -> datetime:
+    """Return the end of the local day after `when`: midnight two days on."""
+    return datetime.combine(
+        when.astimezone(zone).date() + timedelta(days=2), time(), zone
+    )

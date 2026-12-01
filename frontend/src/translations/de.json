@@ -166,7 +166,8 @@
     "stop_tracking": "Nicht mehr beobachten",
     "removed": "Aus {calendar} entfernt",
     "stopped": "SailCast beobachtet den Termin nicht mehr",
-    "not_yours": "Nur eine Administratorin oder ein Administrator, oder {sailor} mit dem eigenen Konto, kann ihn aus dem Kalender entfernen."
+    "not_yours": "Nur eine Administratorin oder ein Administrator, oder {sailor} mit dem eigenen Konto, kann ihn aus dem Kalender entfernen.",
+    "calendar_locked": "Du kannst {calendar} nicht ändern, daher kann nur eine Administratorin oder ein Administrator den Termin entfernen."
   },
   "add": {
     "title": "In einen Kalender eintragen",
@@ -215,6 +216,9 @@
     "off_chip": "Segelfenster automatisch in einen Kalender eintragen",
     "off_row": "Aus. {sailor} trägt Segelfenster einzeln ein.",
     "change": "Ändern",
+    "details": "Details",
+    "read_only": "Nur Administratoren können das automatische Eintragen ändern, aber Tage, die du entfernt hast, kannst du wieder zulassen.",
+    "skipped_saved": "SailCast kann an diesen Tagen wieder Segelfenster von {sailor} eintragen",
     "set_up": "Einrichten",
     "saved_on": "Automatischer Kalender für {sailor} eingeschaltet",
     "saved_off": "Automatischer Kalender für {sailor} ausgeschaltet"
@@ -469,6 +473,7 @@
     "comfort_hint": "Komfort ändert die Wertungen, nie eine Sicherheitseinstufung.",
     "user": "Home-Assistant-Benutzer",
     "no_user": "Keiner",
+    "inactive_user": "Ein deaktivierter Benutzer",
     "user_hint": "SailCast öffnet sich für diesen Benutzer mit diesem Segler."
   },
   "hours": {
@@ -550,8 +555,10 @@
       "gust": "Böen",
       "wind_direction": "Windrichtung",
       "temperature": "Lufttemperatur",
-      "water_temperature": "Wassertemperatur"
+      "water_temperature": "Wassertemperatur",
+      "lightning": "Blitzentfernung"
     },
+    "lightning_hint": "Die Entfernung zum letzten Blitzeinschlag, etwa von Blitzortung, einer Tempest- oder einer Ecowitt-Station. Ein Einschlag im Umkreis von {distance} macht jede Stunde für jedes Boot gefährlich, bis 30 Minuten nach dem Einschlag.",
     "fetch_km": "Freie Wasserfläche in Luv (km)",
     "fetch_miles": "Freie Wasserfläche in Luv (mi)",
     "fetch_hint": "Optional. SailCast misst die freie Wasserfläche in jede Richtung auf der Karte; gib hier nur dann eine Entfernung ein, wenn du die Messung überschreiben willst.",
@@ -586,7 +593,8 @@
     "boat_in_use": "{sailor} segelt nur dieses Boot. Ordne diesem Segler zuerst ein anderes Boot zu.",
     "fetch_out_of_range": "Gib für die freie Wasserfläche 0,05 bis 100 km an (etwa 0,03 bis 60 mi).",
     "invalid_sensor": "Wähle für jeden Messwert einen Sensor oder keinen.",
-    "notes_too_long": "Verwende höchstens 500 Zeichen."
+    "notes_too_long": "Verwende höchstens 500 Zeichen.",
+    "invalid_source": "Wähle eine der vorgeschlagenen Quellen oder keine."
   },
   "limits": {
     "wind": "Wind",
@@ -629,6 +637,7 @@
     "gusts": "Böen {gust} kn",
     "gusty": "böig, {spread} kn über dem mittleren Wind",
     "waves": "Wellen {height}",
+    "waves_unknown": "Wellenhöhe unbekannt",
     "steep_waves": "kurze, steile Welle",
     "wind_against_flood": "Wind gegen den Flutstrom ({current} kn)",
     "wind_against_ebb": "Wind gegen den Ebbstrom ({current} kn)",
@@ -637,6 +646,7 @@
     "visibility": "Sichtweite {visibility} sm",
     "thunderstorms": "Gewitter vorhergesagt",
     "thunderstorms_possible": "Gewitter möglich",
+    "lightning": "Blitz in {distance} Entfernung",
     "visibility_measured": "Sichtweite {visibility} sm, in der Nähe gemessen"
   },
   "level": {

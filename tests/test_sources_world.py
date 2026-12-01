@@ -16,6 +16,7 @@ from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from custom_components.sailcast.const import DOMAIN, NAME, SUBENTRY_SPOT
 from custom_components.sailcast.providers import (
     ProviderError,
+    Station,
     chs,
     eccc,
     kartverket,
@@ -26,9 +27,14 @@ from custom_components.sailcast.providers import (
     nws,
 )
 from custom_components.sailcast.regions import STORAGE_KEY, Regions
-from custom_components.sailcast.sources import async_suggest, suggested
+from custom_components.sailcast.sources import (
+    _one_per_station,
+    async_suggest,
+    suggested,
+)
 
 from .conftest import (
+    BAY_POINT,
     BEGINNER,
     KEELBOAT,
     SOLENT_POINT,
@@ -36,6 +42,7 @@ from .conftest import (
     WORLD_RECORDED,
     _spot,
     fixture,
+    mock_suggestions,
     mock_world,
     set_up_abroad,
     text_fixture,
@@ -298,3 +305,34 @@ async def test_regions_download_waits_after_failing(
     mock_world(aioclient_mock)
     freezer.tick(timedelta(minutes=61))
     assert (await regions.async_place(*WADDEN_POINT)).regions == ("NL806", "NL809")
+
+
+async def test_current_bin_nearest_the_surface(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """A current station's bin nearest the surface is offered, whatever its number."""
+    # Bins are numbered from the instrument, here on the bottom.
+    listed = [
+        {
+            "id": "XYZ0001",
+            "name": "A made-up channel",
+            "lat": BAY_POINT[0],
+            "lng": BAY_POINT[1],
+            "type": "H",
+            "currbin": currbin,
+            "depth": depth,
+        }
+        for currbin, depth in ((1, 40.0), (2, 25.0), (3, 8.0))
+    ]
+    aioclient_mock.get(
+        f"{noaa_coops.STATIONS_URL}/stations.json", json={"stations": listed}
+    )
+    mock_suggestions(aioclient_mock)
+    found = await async_suggest(hass, *BAY_POINT)
+    assert [choice.id for choice in found.current] == ["XYZ0001_3"]
+    # A list without depths keeps the lowest-numbered bin.
+    plain = [
+        Station(f"XYZ0001_{currbin}", "A made-up channel", 0.0, 0.0)
+        for currbin in (2, 1, 3)
+    ]
+    assert [station.id for station in _one_per_station(plain)] == ["XYZ0001_1"]

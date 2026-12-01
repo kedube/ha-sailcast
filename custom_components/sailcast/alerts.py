@@ -80,6 +80,7 @@ async def async_fetch(
 ) -> Fetched:
     """Return the alerts for every key: one request per zone list, pin, area or country.
 
+    `zone` is the time zone that days end in, for warnings with no end.
     `places` are the regions and countries near each MeteoAlarm pin, and
     `details` the text of MeteoAlarm's warnings, kept between fetches. A
     failure is noted for the keys it affects, and the rest go on.
@@ -107,9 +108,9 @@ async def async_fetch(
             fetched.failed.update(dict.fromkeys(affected, str(err)))
 
     if zones:
-        await gather(zones, nws.async_get_alerts(session, zones))
+        await gather(zones, nws.async_get_alerts(session, zones, zone))
     for kept in pins:
-        await gather([kept], nws.async_get_alerts_at(session, *pin(kept), kept))
+        await gather([kept], nws.async_get_alerts_at(session, *pin(kept), kept, zone))
     for area, affected in sorted(areas.items()):
         await gather(affected, eccc.async_get_warnings(session, area, zone))
     seen: set[str] = set()
@@ -120,8 +121,8 @@ async def async_fetch(
                 session, country, affected, places=places, details=details, seen=seen
             ),
         )
-    for link in set(details) - seen:
-        del details[link]
+    for gone in set(details) - seen:
+        del details[gone]
     return fetched
 
 
@@ -137,21 +138,21 @@ async def _async_meteoalarm(
     """Return a country's MeteoAlarm warnings for each pin they're for.
 
     Each warning's full text is read once, for its sender, description and
-    advice. If that fails, the warning still counts, with the country's
-    weather service as its sender.
+    advice, and kept under the warning's key. If that fails, the warning
+    still counts, with the country's weather service as its sender.
     """
     found = []
     for warning in await meteoalarm.async_get_warnings(session, country):
         for kept in keys:
             if not meteoalarm.applies(warning, places[kept], *pin(kept)):
                 continue
-            seen.add(warning.link)
-            if warning.link not in details:
+            seen.add(warning.key)
+            if warning.key not in details:
                 with suppress(ProviderError):
-                    details[warning.link] = await meteoalarm.async_get_details(
-                        session, warning.link
+                    details[warning.key] = await meteoalarm.async_get_details(
+                        session, warning
                     )
-            text = details.get(warning.link)
+            text = details.get(warning.key)
             found.append(
                 Alert(
                     event=warning.event,

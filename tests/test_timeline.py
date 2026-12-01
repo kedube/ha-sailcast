@@ -4,13 +4,24 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
+import math
 import statistics
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from custom_components.sailcast.limits import Level
+from custom_components.sailcast.nowcast import Strike
+from custom_components.sailcast.profiles import SizeClass, Skill
 from custom_components.sailcast.providers import noaa_coops, nws, open_meteo
-from custom_components.sailcast.timeline import Alert, Daylight, build, daylight
+from custom_components.sailcast.rating import rate
+from custom_components.sailcast.timeline import (
+    Alert,
+    Daylight,
+    build,
+    daylight,
+    localize,
+)
 
 from .conftest import BAY_POINT, HARBOR_POINT, fixture
 
@@ -218,3 +229,117 @@ def test_alert_partway_through_an_hour(
 def test_no_days_no_hours(forecasts: list[open_meteo.Forecast]) -> None:
     """Without any days there's nothing to build."""
     assert build(forecast=forecasts[0], days=[]) == []
+
+
+NOON = datetime(2026, 11, 2, 20, tzinfo=UTC)
+
+
+def made_up(*hours: dict[str, tuple[float | None, ...]]) -> open_meteo.Forecast:
+    """Return a forecast from noon, each hour giving some variables' three models."""
+    none = (None,) * len(open_meteo.MODELS)
+    return open_meteo.Forecast(
+        times=tuple(NOON + HOUR * index for index in range(len(hours))),
+        values={
+            variable: tuple(
+                tuple(hour.get(variable, none)[model] for hour in hours)
+                for model in range(len(open_meteo.MODELS))
+            )
+            for variable in open_meteo.FORECAST_VARIABLES
+        },
+    )
+
+
+def test_values_that_arent_numbers_are_left_out() -> None:
+    """A NaN or endless value from one model never reaches the hour."""
+    nan, inf = math.nan, math.inf
+    forecast = made_up(
+        {
+            # Sorted with a NaN in it, the middle of these used to be 8 kt.
+            "wind_speed_10m": (nan, 8.0, 30.0),
+            "wind_gusts_10m": (inf, None, 36.0),
+            "wind_direction_10m": (nan, 200.0, 220.0),
+            "visibility": (nan, 5000.0, None),
+            "weather_code": (nan, 3.0, None),
+            "cape": (-inf, 100.0, None),
+        }
+    )
+    marine = open_meteo.Marine(
+        times=(NOON,),
+        values={
+            "wave_height": (nan,),
+            "wave_period": (inf,),
+            "wave_direction": (None,),
+            "sea_surface_temperature": (16.0,),
+        },
+    )
+    spread = open_meteo.Spread(times=(NOON,), values=(nan,))
+    (hour,) = build(
+        forecast=forecast, days=days(HARBOR_POINT), marine=marine, spread=spread
+    )
+    assert hour.wind == 19.0
+    assert hour.wind_models == (None, 8.0, 30.0)
+    assert hour.gust == 36.0
+    assert hour.wind_direction == pytest.approx(210.0)
+    assert (hour.visibility, hour.weather_code, hour.cape) == (5000.0, 3, 100.0)
+    assert (hour.wave_height, hour.wave_period) == (None, None)
+    assert hour.water_temperature == 16.0
+    assert hour.wind_spread is None
+
+
+def test_hours_without_a_wind_direction_are_left_out() -> None:
+    """An hour whose wind direction isn't known can't be rated, so it's dropped."""
+    forecast = made_up(
+        {
+            "wind_speed_10m": (12.0, 13.0, 14.0),
+            "wind_direction_10m": (90.0, 90.0, 90.0),
+        },
+        {"wind_speed_10m": (12.0, 13.0, 14.0)},
+        {
+            "wind_speed_10m": (12.0, 13.0, 14.0),
+            "wind_direction_10m": (math.nan, None, math.inf),
+        },
+        {
+            "wind_speed_10m": (math.nan, None, math.inf),
+            "wind_direction_10m": (90.0,) * 3,
+        },
+    )
+    hours = build(forecast=forecast, days=days(HARBOR_POINT))
+    assert [hour.start for hour in hours] == [NOON]
+    assert hours[0].wind_direction == pytest.approx(90.0)
+
+
+def test_special_marine_warning_holds_for_30_minutes(
+    forecasts: list[open_meteo.Forecast],
+) -> None:
+    """A Special Marine Warning covers the half hour after it ends, as lightning."""
+    start = datetime(2026, 11, 5, 18, 10, tzinfo=UTC)
+    end = datetime(2026, 11, 5, 19, 45, tzinfo=UTC)
+    special = Alert(event="Special Marine Warning", zone="PZZ740", start=start, end=end)
+    gale = Alert(event="Gale Warning", zone="PZZ740", start=start, end=end)
+    for alert, expected in ((special, [18, 19, 20]), (gale, [18, 19])):
+        hours = build(forecast=forecasts[0], days=days(HARBOR_POINT), alerts=[alert])
+        assert [hour.start.hour for hour in hours if hour.alerts] == expected
+
+
+def test_lightning_strike_makes_the_next_hours_dangerous(
+    forecasts: list[open_meteo.Forecast],
+) -> None:
+    """A strike within 10 miles marks the hours until 30 minutes after it."""
+    hours = build(forecast=forecasts[0], days=days(HARBOR_POINT))
+    now = datetime(2026, 11, 5, 18, 50, tzinfo=UTC)
+    strike = Strike(distance=12.0, time=now - timedelta(minutes=5))
+    marked, _ = localize(hours, now=now, strike=strike)
+    assert [hour.start.hour for hour in marked if hour.lightning] == [18, 19]
+    assert {hour.lightning for hour in marked if hour.lightning} == {12.0}
+    level = rate(
+        next(hour for hour in marked if hour.lightning),
+        SizeClass.LARGE_CRUISER,
+        Skill.ADVANCED,
+    ).level
+    assert level is Level.DANGEROUS
+    # Further than 10 miles (16.09 km), or long enough ago, it marks nothing.
+    far = Strike(distance=16.2, time=now)
+    old = Strike(distance=3.0, time=now - timedelta(minutes=31))
+    for other in (far, old, None):
+        unmarked, _ = localize(hours, now=now, strike=other)
+        assert not any(hour.lightning for hour in unmarked)

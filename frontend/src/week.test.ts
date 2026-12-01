@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Day } from "./types";
-import { calendarHours } from "./week";
+import { calendarHours, sinceMidnight } from "./week";
 
 const ZONE = "America/Los_Angeles";
 
@@ -57,5 +57,14 @@ describe("the calendar's hours", () => {
       end: 24,
       open: 0,
     });
+  });
+});
+
+describe("sinceMidnight", () => {
+  it("counts a window that runs to midnight as ending at 24, not the next day's 0", () => {
+    // 4 PM to midnight, November 7 in San Diego.
+    expect(sinceMidnight("2026-11-08T00:00:00+00:00", "2026-11-07", ZONE)).toBe(16);
+    expect(sinceMidnight("2026-11-08T08:00:00+00:00", "2026-11-07", ZONE)).toBe(24);
+    expect(sinceMidnight("2026-11-07T07:30:00+00:00", "2026-11-07", ZONE)).toBe(23.5 - 24);
   });
 });

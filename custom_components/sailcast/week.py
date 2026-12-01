@@ -160,7 +160,7 @@ def _hour(item: HourOutlook, sizes: dict[str, str]) -> dict[str, Any]:
         "available": item.available,
         "wind": hour.wind,
         "gust": hour.gust,
-        "direction": round(hour.wind_direction),
+        "direction": _round(hour.wind_direction),
         "models": list(hour.wind_models),
         "temperature": hour.temperature,
         "rain_chance": hour.rain_chance,
@@ -222,7 +222,7 @@ def _window(window: Window, hours: Sequence[Hour]) -> dict[str, Any]:
         "wind_low": summary.wind_low if summary else None,
         "wind_high": summary.wind_high if summary else None,
         "gust": summary.gust if summary else None,
-        "direction": round(summary.direction) if summary else None,
+        "direction": _round(summary.direction) if summary else None,
     }
 
 
@@ -246,7 +246,7 @@ def _summary(summary: Summary | None) -> dict[str, Any] | None:
         "wind_low": summary.wind_low,
         "wind_high": summary.wind_high,
         "gust": summary.gust,
-        "direction": round(summary.direction),
+        "direction": _round(summary.direction),
         "trend": summary.trend,
         "waves": list(summary.waves) if summary.waves else None,
         "temperature": list(summary.temperature) if summary.temperature else None,
@@ -255,3 +255,8 @@ def _summary(summary: Summary | None) -> dict[str, Any] | None:
         "visibility": summary.visibility,
         "water_temperature": summary.water_temperature,
     }
+
+
+def _round(direction: float | None) -> int | None:
+    """Return a direction to the degree, or None if it isn't known."""
+    return None if direction is None else round(direction)

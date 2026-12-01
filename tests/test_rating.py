@@ -27,7 +27,7 @@ GOOD, CAUTION, NOT_RECOMMENDED, DANGEROUS = Level
 
 
 def hour(wind: float, gust: float | None = None, **values: Any) -> Hour:
-    """Return a mild, clear hour with the given wind and anything else."""
+    """Return a mild, clear hour on a calm sea with the given wind and anything else."""
     defaults: dict[str, Any] = {
         "start": START,
         "daylight": True,
@@ -36,6 +36,7 @@ def hour(wind: float, gust: float | None = None, **values: Any) -> Hour:
         "wind_direction": 270.0,
         "temperature": 18.0,
         "visibility": 20_000.0,
+        "wave_height": 0.1,
     }
     return Hour(**(defaults | values))
 
@@ -305,6 +306,8 @@ def test_small_craft_advisory(skill: Skill) -> None:
         ("Special Marine Warning", (DANGEROUS,) * 4),
         ("Dense Fog Advisory", (NOT_RECOMMENDED, NOT_RECOMMENDED, CAUTION, CAUTION)),
         ("Gale Watch", (CAUTION,) * 4),
+        ("Typhoon Warning", (DANGEROUS,) * 4),
+        ("Typhoon Watch", (CAUTION,) * 4),
         ("Marine Weather Statement", (GOOD,) * 4),
     ],
 )
@@ -312,6 +315,28 @@ def test_official_warnings(event: str, expected: tuple[Level, ...]) -> None:
     """Each warning sets its row's minimum, and statements set none."""
     calm = hour(6, 8, alerts=(alert(event),))
     assert tuple(rate(calm, size, ADV).level for size in (D, K, C, L)) == expected
+
+
+@pytest.mark.parametrize("skill", list(Skill))
+@pytest.mark.parametrize("size", list(SizeClass))
+def test_unknown_waves_are_at_best_caution(size: SizeClass, skill: Skill) -> None:
+    """Waves that aren't known can't be shown to be calm."""
+    unknown = rate(hour(8, 10, wave_height=None), size, skill)
+    assert unknown.level is CAUTION
+    assert [reason.key for reason in unknown.reasons] == ["waves_unknown"]
+    # It sets a minimum, so a worse hour stays worse.
+    assert rate(hour(30, 42, wave_height=None), size, skill).level is DANGEROUS
+
+
+@pytest.mark.parametrize("skill", list(Skill))
+def test_lightning_is_dangerous(skill: Skill) -> None:
+    """Lightning nearby makes every boat's hour dangerous, at every skill level."""
+    stormy = hour(6, 8, lightning=12.5)
+    for size in SizeClass:
+        rating = rate(stormy, size, skill)
+        assert rating.level is DANGEROUS
+        assert rating.reasons[0].key == "lightning"
+        assert rating.reasons[0].values == {"distance": 12.5}
 
 
 def test_dangerous_never_loosens() -> None:

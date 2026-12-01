@@ -8,7 +8,15 @@
 import { html, nothing, svg, type TemplateResult } from "lit";
 
 import { briefingCard } from "./briefing";
-import { canActFor, dayAndDate, hoursText, isToday, plannedFor, type Ctx } from "./context";
+import {
+  autoAccess,
+  canActFor,
+  dayAndDate,
+  hoursText,
+  isToday,
+  plannedFor,
+  type Ctx,
+} from "./context";
 import { band, localHours, localTime, ms, WEEKDAYS } from "./format";
 import { arrow, dial, icon, ring, weather, type IconName } from "./glyphs";
 import {
@@ -274,8 +282,9 @@ function heroWave(ctx: Ctx, day: Day, window: Window): TemplateResult {
   );
   const close = `L${width},${height}L0,${height}Z`;
   const zone = ctx.fmt.zone;
-  const a = (localHours(window.start, zone) / 24) * width;
-  const b = (localHours(window.end, zone) / 24) * width;
+  // A window to midnight ends at 24, not at the next day's 0.
+  const a = (Math.max(0, sinceMidnight(window.start, day.date, zone)) / 24) * width;
+  const b = (Math.min(24, sinceMidnight(window.end, day.date, zone)) / 24) * width;
   return html`<svg
     class="hero-wave"
     viewBox="0 0 ${width} ${height}"
@@ -492,7 +501,7 @@ function warningsCard(ctx: Ctx): TemplateResult {
 }
 
 /** Hours from a day's local midnight to a time, such as 24 for the midnight that ends it. */
-function sinceMidnight(iso: string, date: string, zone: string): number {
+export function sinceMidnight(iso: string, date: string, zone: string): number {
   const time = localTime(iso, zone);
   const hours = time.hour + time.minute / 60;
   return time.date > date ? hours + 24 : time.date < date ? hours - 24 : hours;
@@ -578,6 +587,8 @@ function calendarCard(ctx: Ctx): TemplateResult {
     (hour) => (hour.daylight || forecast.lights) && !hour.available,
   );
   const auto = sailor.auto_calendar;
+  // The sailor's own user can open it to put back days they took out.
+  const access = autoAccess(ctx, sailor);
   const planned = [...forecast.planned].sort((a, b) => ms(a.start) - ms(b.start));
   return html`<section class="card cal-card" aria-labelledby="week-cal-h">
     <div class="cal-head">
@@ -592,7 +603,7 @@ function calendarCard(ctx: Ctx): TemplateResult {
     </div>
     <div class="cal-tools" aria-label=${t("week.your_calendars")}>
       ${
-        ctx.admin
+        access
           ? html`<button
               type="button"
               class="auto-chip ${auto ? "on" : ""}"
@@ -606,7 +617,9 @@ function calendarCard(ctx: Ctx): TemplateResult {
                     : t("auto.off_chip")
                 }</span
               >
-              <b>${t(auto ? "auto.change" : "auto.set_up")}</b>
+              <b
+                >${t(access === "skipped" ? "auto.details" : auto ? "auto.change" : "auto.set_up")}</b
+              >
             </button>`
           : auto
             ? html`<span class="auto-chip on"

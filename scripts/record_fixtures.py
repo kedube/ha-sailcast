@@ -190,7 +190,7 @@ def record_forecast(as_of: datetime) -> None:
                 "timeformat": "unixtime",
                 "timezone": "GMT",
                 "past_days": 1,
-                "forecast_days": 7,
+                "forecast_days": 8,
             },
         ),
     )
@@ -207,7 +207,7 @@ def record_forecast(as_of: datetime) -> None:
                 "timeformat": "unixtime",
                 "timezone": "GMT",
                 "past_days": 1,
-                "forecast_days": 7,
+                "forecast_days": 8,
             },
         ),
     )
@@ -405,7 +405,7 @@ def record_observations(as_of: datetime) -> None:
             {
                 "latitude": ",".join(f"{lat:.4f}" for lat, _ in buoys),
                 "longitude": ",".join(f"{lon:.4f}" for _, lon in buoys),
-                "hourly": "wave_height,sea_surface_temperature",
+                "hourly": "wave_height,wave_period,sea_surface_temperature",
                 "cell_selection": "sea",
                 "timeformat": "unixtime",
                 "timezone": "GMT",
@@ -432,7 +432,7 @@ def record_spread(as_of: datetime) -> None:
                 "timeformat": "unixtime",
                 "timezone": "GMT",
                 "past_days": 1,
-                "forecast_days": 7,
+                "forecast_days": 8,
             },
         ),
     )
@@ -461,7 +461,7 @@ def record_world(as_of: datetime) -> None:
         "timeformat": "unixtime",
         "timezone": "GMT",
         "past_days": 1,
-        "forecast_days": 7,
+        "forecast_days": 8,
     }
     save(
         "open_meteo_forecast_world",

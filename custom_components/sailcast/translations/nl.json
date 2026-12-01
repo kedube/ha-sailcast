@@ -79,7 +79,11 @@
                 "gust": "Windstoten",
                 "wind_direction": "Windrichting",
                 "temperature": "Luchttemperatuur",
-                "water_temperature": "Watertemperatuur"
+                "water_temperature": "Watertemperatuur",
+                "lightning": "Bliksemafstand"
+              },
+              "data_description": {
+                "lightning": "De afstand tot de laatste blikseminslag, bijvoorbeeld van Blitzortung of een Tempest- of Ecowitt-station. Een inslag binnen 10 mijl (16 km) maakt elk uur gevaarlijk, voor elke boot, tot 30 minuten na de inslag."
               }
             }
           }
@@ -497,6 +501,10 @@
       "title": "Stroomstation {station} reageert niet",
       "description": "{provider} heeft al een dag geen voorspellingen voor stroomstation {station} geleverd. Voor {spots} gebruikt SailCast de eerder opgeslagen voorspellingen, zolang die de week nog dekken. Blijft het mislukken, bewerk dan {spots} in de instellingen van SailCast en kies een ander station, of geen."
     },
+    "failing_marine": {
+      "title": "Golfverwachtingen komen niet binnen",
+      "description": "Open-Meteo heeft al een halve dag geen golfverwachtingen voor {spots} geleverd. SailCast gebruikt de golfverwachting die het al heeft zolang die strekt, en beoordeelt uren waarvan de golfhoogte onbekend is als ‘voorzichtig’ of erger. Meestal komt Open-Meteo vanzelf terug. Gebeurt dat niet, controleer dan of Home Assistant marine-api.open-meteo.com kan bereiken."
+    },
     "budget_low": {
       "title": "De gratis aanroepen bij Open-Meteo raken op",
       "description": "SailCast heeft vandaag {calls} van de 10.000 gratis aanroepen bij Open-Meteo gebruikt. Daarom werkt het de verwachting nu elke drie uur bij in plaats van elk uur, en pauzeert de windkaart tot morgen. Alles op dezelfde internetverbinding telt mee voor dit tegoed. De telling begint opnieuw om middernacht UTC."
@@ -507,7 +515,7 @@
     },
     "worldtides_key_rejected": {
       "title": "WorldTides heeft de sleutel van SailCast geweigerd",
-      "description": "WorldTides antwoordde: “{error}”. Controleer de sleutel in de opties van SailCast (Instellingen → Apparaten en diensten → SailCast → Configureer) en het tegoed van je account op worldtides.info. Tot die tijd gebruikt SailCast voor {spots} de opgeslagen getijvoorspellingen, zolang die strekken."
+      "description": "WorldTides antwoordde: “{error}”. Controleer de sleutel in de opties van SailCast (Instellingen → Apparaten en diensten → SailCast → Configureer) en het tegoed van je account op worldtides.info. SailCast probeert het elke 6 uur opnieuw bij WorldTides, en meteen als je de sleutel wijzigt. Tot die tijd gebruikt het voor {spots} de opgeslagen getijvoorspellingen, zolang die strekken."
     }
   },
   "options": {

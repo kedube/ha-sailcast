@@ -10,6 +10,10 @@ direction the spot is sheltered from. Then SailCast uses the larger of the
 local estimate and half the model's height, leaning cautious because the
 model's wave direction is itself coarse. Without a fetch to estimate from,
 the model's waves stand.
+
+A reading can lower the wind by up to a quarter, and the waves it raises
+would fall further, so an estimate never goes below three quarters of the
+waves the forecast's own wind would raise.
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ import math
 from typing import Any, Final
 
 from .geo import compass_point
+from .nowcast import MAX_DROP
 
 GRAVITY: Final = 9.80665
 METERS_PER_SECOND_PER_KNOT: Final = 0.514444
@@ -50,18 +55,21 @@ def shelter(
     open_water: bool,
     exposed: Collection[str] | None,
     fetch: Callable[[float], float] | None,
+    forecast_wind: Sequence[tuple[float, float]] | None = None,
 ) -> None:
     """Set each hour's waves for where the spot is and what it's open to.
 
     `exposed` lists the compass points the spot is open to, or None if that
     isn't known; `fetch` gives the open water (km) upwind of a direction, or
-    is None if that isn't known.
+    is None if that isn't known. `forecast_wind` has each hour's wind speed
+    and direction before readings nudged them.
     """
-    for row in rows:
+    for index, row in enumerate(rows):
+        before = forecast_wind[index] if forecast_wind is not None else None
         if not open_water:
             if fetch is None:
                 continue
-            height, period = wind_waves(row["wind"], fetch(row["wind_direction"]))
+            height, period = _estimate(row, before, fetch)
             row.update(
                 wave_height=height,
                 wave_period=period,
@@ -81,7 +89,7 @@ def shelter(
             or compass_point(direction) in exposed
         ):
             continue
-        height, period = wind_waves(row["wind"], fetch(row["wind_direction"]))
+        height, period = _estimate(row, before, fetch)
         row["wave_source"] = WaveSource.SHELTERED
         if height >= model / 2:
             row.update(
@@ -91,3 +99,21 @@ def shelter(
             )
         else:
             row["wave_height"] = model / 2
+
+
+def _estimate(
+    row: MutableMapping[str, Any],
+    before: tuple[float, float] | None,
+    fetch: Callable[[float], float],
+) -> tuple[float, float]:
+    """Return the height and period of the waves the hour's wind raises.
+
+    The height is at least three quarters of what the wind before any
+    reading nudged it (`before`, speed and direction) would raise.
+    """
+    height, period = wind_waves(row["wind"], fetch(row["wind_direction"]))
+    if before is not None:
+        wind, direction = before
+        lowest = wind_waves(wind, fetch(direction))[0] * (1 - MAX_DROP)
+        height = max(height, lowest)
+    return height, period

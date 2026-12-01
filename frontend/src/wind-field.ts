@@ -74,7 +74,17 @@ export class WindField {
   /** Whether a point is inside the grid. */
   inside(latitude: number, longitude: number): boolean {
     const { south, north, west, east } = this.grid;
-    return latitude >= south && latitude <= north && longitude >= west && longitude <= east;
+    const lon = this.near(longitude);
+    return latitude >= south && latitude <= north && lon >= west && lon <= east;
+  }
+
+  /**
+   * A longitude on the grid's side of the world. A grid across 180° runs
+   * from, say, 175 to 185, where a spot at -178.5 is 181.5.
+   */
+  private near(longitude: number): number {
+    const middle = (this.grid.west + this.grid.east) / 2;
+    return longitude - 360 * Math.round((longitude - middle) / 360);
   }
 
   private layer(layer: Layer, hour: number): Float32Array {
@@ -94,7 +104,10 @@ export class WindField {
       const east = new Float32Array(speed.length);
       const north = new Float32Array(speed.length);
       for (let point = 0; point < speed.length; point++) {
-        [east[point], north[point]] = components(speed[point] ?? 0, direction[point] ?? 0);
+        // A point without a direction has no way to blow, so it's calm here.
+        const from = direction[point];
+        [east[point], north[point]] =
+          from === null || from === undefined ? [0, 0] : components(speed[point] ?? 0, from);
       }
       this.east[hour] = east;
       this.north[hour] = north;
@@ -105,6 +118,7 @@ export class WindField {
   /** Read values between the four points around a place, clamped to the grid. */
   private sample(values: Float32Array, latitude: number, longitude: number): number {
     const { south, north, west, east, rows, cols } = this.grid;
+    longitude = this.near(longitude);
     const row = Math.min(
       rows - 1,
       Math.max(0, ((latitude - south) / (north - south)) * (rows - 1)),

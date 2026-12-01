@@ -15,7 +15,7 @@ from typing import Any, Final
 
 import aiohttp
 
-from . import ProviderError, Station, TideEvent, Tides, fetch_json
+from . import ProviderError, Station, TideEvent, Tides, fetch_json, parse_time
 
 API: Final = "https://ddapi20-waterwebservices.rijkswaterstaat.nl"
 CATALOGUE_URL: Final = f"{API}/METADATASERVICES/OphalenCatalogus"
@@ -114,7 +114,7 @@ def parse_stations(payload: Any) -> list[Station]:
             for item in payload["LocatieLijst"]
             if item["Locatie_MessageID"] in places
         ]
-    except (KeyError, TypeError, ValueError) as err:
+    except (AttributeError, KeyError, TypeError, ValueError) as err:
         raise ProviderError(f"Unexpected Rijkswaterstaat catalogue: {err}") from err
 
 
@@ -122,15 +122,13 @@ def parse_tides(heights: Any, kinds: Any, station: str) -> Tides:
     """Read high and low waters, in meters above NAP."""
     try:
         high = {
-            datetime.fromisoformat(item["Tijdstip"]): item["Meetwaarde"][
-                "Waarde_Alfanumeriek"
-            ]
+            parse_time(item["Tijdstip"]): item["Meetwaarde"]["Waarde_Alfanumeriek"]
             == "hoogwater"
             for item in _measurements(kinds, station)
         }
         events = []
         for item in _measurements(heights, station):
-            when = datetime.fromisoformat(item["Tijdstip"])
+            when = parse_time(item["Tijdstip"])
             if when in high:
                 events.append(
                     TideEvent(
@@ -139,7 +137,7 @@ def parse_tides(heights: Any, kinds: Any, station: str) -> Tides:
                         high=high[when],
                     )
                 )
-    except (KeyError, TypeError, ValueError) as err:
+    except (AttributeError, KeyError, TypeError, ValueError) as err:
         raise ProviderError(f"Unexpected tides for {station}: {err}") from err
     return Tides(
         station, tuple(sorted(events, key=lambda event: event.time)), datum=DATUM

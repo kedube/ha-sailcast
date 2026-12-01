@@ -12,13 +12,14 @@ Data Source: Environment and Climate Change Canada.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, time, timedelta, tzinfo
+from datetime import tzinfo
 from typing import Any, Final
+from urllib.parse import quote
 
 import aiohttp
 
 from ..timeline import Alert
-from . import ProviderError, fetch_json
+from . import ProviderError, end_of_next_day, fetch_json, parse_time
 
 API: Final = "https://api.weather.gc.ca/collections/marineweather-realtime/items"
 PREFIX: Final = "eccc"
@@ -80,7 +81,7 @@ async def async_get_warnings(
     "eccc:m0000144/Western Lake Ontario".
     """
     payload = await fetch_json(
-        session, f"{API}/{area}", {"f": "json", "skipGeometry": "true"}
+        session, f"{API}/{quote(area, safe='')}", {"f": "json", "skipGeometry": "true"}
     )
     return parse_warnings(payload, area, zone)
 
@@ -107,7 +108,7 @@ def parse_areas(payload: Any) -> list[Area]:
             )
             for feature in payload["features"]
         ]
-    except (KeyError, TypeError) as err:
+    except (AttributeError, KeyError, TypeError) as err:
         raise ProviderError(f"Unexpected ECCC marine areas: {err}") from err
 
 
@@ -115,10 +116,8 @@ def parse_warnings(payload: Any, area: str, zone: tzinfo) -> list[Alert]:
     """Read the warnings in effect, from their issue to the end of the next day."""
     try:
         props = payload["properties"]
-        issued = datetime.fromisoformat(props["lastUpdated"])
-        end = datetime.combine(
-            issued.astimezone(zone).date() + timedelta(days=2), time(), zone
-        )
+        issued = parse_time(props["lastUpdated"])
+        end = end_of_next_day(issued, zone)
         alerts = []
         for location in (props.get("warnings") or {}).get("locations") or ():
             part = location["name"]["en"]
@@ -135,6 +134,6 @@ def parse_warnings(payload: Any, area: str, zone: tzinfo) -> list[Alert]:
                         headline=f"{name} in effect for {part}",
                     )
                 )
-    except (KeyError, TypeError, ValueError) as err:
+    except (AttributeError, KeyError, TypeError, ValueError) as err:
         raise ProviderError(f"Unexpected ECCC warnings for {area}: {err}") from err
     return alerts

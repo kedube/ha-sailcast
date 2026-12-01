@@ -100,21 +100,23 @@ def ideal_wind(
 ) -> tuple[float, float]:
     """Return a sailor's ideal wind range (kt) for a boat size.
 
-    The range tops out at the boat's ideal top or the skill's wind limit,
-    whichever is lower, so a higher skill level never lowers a score. A
-    sailor's own ideal range can narrow it; one that doesn't overlap it is
-    ignored.
+    A sailor's own ideal range can narrow the boat's; one that doesn't
+    overlap the boat's is ignored. The range then tops out at the skill's
+    wind limit, if that's lower. Every level shares the light-air end, so a
+    higher skill level never lowers a score: where a sailor's own range
+    starts above their limit, the low end stays above the top, and every
+    hour within their limit scores as light air.
     """
     low, top = BOAT_LIMITS[size].ideal_wind
+    if comfort is not None:
+        narrowed = (
+            low if comfort.ideal_low is None else max(low, comfort.ideal_low),
+            top if comfort.ideal_high is None else min(top, comfort.ideal_high),
+        )
+        if narrowed[0] < narrowed[1]:
+            low, top = narrowed
     limit = SKILL_WIND_LIMITS[skill]
-    high = top if limit is None else min(top, limit)
-    if comfort is None:
-        return low, high
-    narrowed = (
-        low if comfort.ideal_low is None else max(low, comfort.ideal_low),
-        high if comfort.ideal_high is None else min(high, comfort.ideal_high),
-    )
-    return narrowed if narrowed[0] < narrowed[1] else (low, high)
+    return low, top if limit is None else min(top, limit)
 
 
 def score(
@@ -216,10 +218,11 @@ class Slot:
 
 @dataclass(frozen=True, slots=True)
 class Window:
-    """A sailing window.
+    """A sailing window, at least two hours long.
 
     Without navigation lights, it starts no earlier than sunrise and ends by
-    sunset.
+    sunset. `hours` counts the hours it's made of, so a window cut short at
+    sunset can last a little less than that many hours.
     """
 
     start: datetime
@@ -240,7 +243,8 @@ def find_windows(
 
     `slots` are the day's hours the boat can sail in, in order. Windows are
     kept between sunrise and sunset, unless those are None, as they are for
-    a boat with navigation lights.
+    a boat with navigation lights, and one that's then shorter than two
+    hours isn't a window. A window's `hours` are the hours it's made of.
     """
     windows: list[Window] = []
     run: list[Slot] = []
@@ -248,14 +252,19 @@ def find_windows(
     def close() -> None:
         if len(run) >= WINDOW_HOURS:
             start, end = run[0].start, run[-1].start + HOUR
-            windows.append(
-                Window(
-                    start=max(start, sunrise) if sunrise else start,
-                    end=min(end, sunset) if sunset else end,
-                    average=sum(slot.score for slot in run) / len(run),
-                    hours=len(run),
+            if sunrise:
+                start = max(start, sunrise)
+            if sunset:
+                end = min(end, sunset)
+            if end - start >= WINDOW_HOURS * HOUR:
+                windows.append(
+                    Window(
+                        start=start,
+                        end=end,
+                        average=sum(slot.score for slot in run) / len(run),
+                        hours=len(run),
+                    )
                 )
-            )
         run.clear()
 
     for slot in slots:

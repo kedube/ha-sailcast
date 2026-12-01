@@ -87,6 +87,8 @@ export class ScWindMap extends LitElement {
   private field?: WindField;
   private map?: MapInstance;
   private stop?: () => void;
+  /** Whether the map has loaded, with the wind's source and layer. */
+  private ready = false;
   private maplibre?: typeof import("maplibre-gl");
   private readonly fieldCanvas = document.createElement("canvas");
   private markers = new Map<string, MarkerInstance>();
@@ -126,7 +128,9 @@ export class ScWindMap extends LitElement {
     this.halt();
     window.clearTimeout(this.settle);
     this.stop?.();
+    this.stop = undefined;
     this.map = undefined;
+    this.ready = false;
     this.markers.clear();
   }
 
@@ -150,7 +154,9 @@ export class ScWindMap extends LitElement {
   }
 
   protected override updated(changed: PropertyValues<this>): void {
-    if (!this.map?.loaded()) return;
+    // Before the map has loaded, its load shows what's chosen then. After,
+    // changes apply at once, even while tiles are still on their way.
+    if (!this.ready) return;
     if (changed.has("spotId") && changed.get("spotId") !== undefined) this.fitToSpot();
     if (changed.has("grid")) this.placeGrid();
     if (changed.has("grid") || changed.has("hour") || changed.has("layer")) {
@@ -173,15 +179,29 @@ export class ScWindMap extends LitElement {
     if (!container || !this.isConnected) return;
     this.maplibre = maplibre;
     const grid = this.grid;
-    const { map, stop } = await createMap(maplibre, container, this.hass, {
-      center: [(grid.west + grid.east) / 2, (grid.south + grid.north) / 2],
-      zoom: 10,
-      credits: CREDITS,
-    });
+    let created: Awaited<ReturnType<typeof createMap>>;
+    try {
+      created = await createMap(maplibre, container, this.hass, {
+        center: [(grid.west + grid.east) / 2, (grid.south + grid.north) / 2],
+        zoom: 10,
+        credits: CREDITS,
+      });
+    } catch {
+      // Such as a browser without WebGL 2.
+      this.failed = true;
+      return;
+    }
+    const { map, stop } = created;
+    // The map may have closed while it was on its way.
+    if (!this.isConnected) {
+      stop();
+      return;
+    }
     this.map = map;
     this.stop = stop;
     map.setMinZoom(MIN_ZOOM);
     map.on("load", () => {
+      this.ready = true;
       map.resize();
       this.fieldCanvas.width = FIELD_SIZE;
       this.fieldCanvas.height = FIELD_SIZE;

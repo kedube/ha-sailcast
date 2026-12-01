@@ -166,7 +166,8 @@
     "stop_tracking": "Dejar de vigilar",
     "removed": "Se ha quitado de {calendar}",
     "stopped": "SailCast ha dejado de vigilar esta salida",
-    "not_yours": "Solo un administrador, o {sailor} con su propia cuenta, puede quitarlo del calendario."
+    "not_yours": "Solo un administrador, o {sailor} con su propia cuenta, puede quitarlo del calendario.",
+    "calendar_locked": "No puedes cambiar {calendar}, así que solo un administrador puede quitarlo del calendario."
   },
   "add": {
     "title": "Añadir a un calendario",
@@ -215,6 +216,9 @@
     "off_chip": "Añadir ventanas a un calendario automáticamente",
     "off_row": "Desactivado. {sailor} añade las ventanas de una en una.",
     "change": "Cambiar",
+    "details": "Detalles",
+    "read_only": "Solo un administrador puede cambiar lo que se añade automáticamente, pero puedes recuperar los días que has quitado.",
+    "skipped_saved": "SailCast puede volver a añadir las ventanas de {sailor} esos días",
     "set_up": "Configurar",
     "saved_on": "Calendario automático activado para {sailor}",
     "saved_off": "Calendario automático desactivado para {sailor}"
@@ -469,6 +473,7 @@
     "comfort_hint": "La comodidad cambia las puntuaciones, nunca una valoración de seguridad.",
     "user": "Usuario de Home Assistant",
     "no_user": "Ninguno",
+    "inactive_user": "Un usuario desactivado",
     "user_hint": "Para ese usuario, SailCast se abre con este navegante."
   },
   "hours": {
@@ -550,8 +555,10 @@
       "gust": "Rachas",
       "wind_direction": "Dirección del viento",
       "temperature": "Temperatura del aire",
-      "water_temperature": "Temperatura del agua"
+      "water_temperature": "Temperatura del agua",
+      "lightning": "Distancia del rayo"
     },
+    "lightning_hint": "La distancia al último rayo, por ejemplo de Blitzortung o de una estación Tempest o Ecowitt. Un rayo a menos de {distance} hace que todas las horas sean peligrosas, para cualquier barco, hasta 30 minutos después.",
     "fetch_km": "Agua abierta a barlovento (km)",
     "fetch_miles": "Agua abierta a barlovento (mi)",
     "fetch_hint": "Opcional. SailCast mide el agua abierta en cada dirección a partir del mapa; indica aquí una distancia solo para sustituir esa medida.",
@@ -586,7 +593,8 @@
     "boat_in_use": "{sailor} solo navega con este barco. Asígnale otro barco primero.",
     "fetch_out_of_range": "La distancia de agua abierta debe estar entre 0,05 y 100 km (aprox. de 0,03 a 60 millas).",
     "invalid_sensor": "Elige un sensor para cada medición, o ninguno.",
-    "notes_too_long": "Usa 500 caracteres o menos."
+    "notes_too_long": "Usa 500 caracteres o menos.",
+    "invalid_source": "Elige una de las fuentes sugeridas, o ninguna."
   },
   "limits": {
     "wind": "Viento",
@@ -629,6 +637,7 @@
     "gusts": "rachas de {gust} kn",
     "gusty": "racheado, {spread} kn por encima del viento medio",
     "waves": "olas de {height}",
+    "waves_unknown": "sin datos de olas",
     "steep_waves": "olas cortas y empinadas",
     "wind_against_flood": "viento contra la creciente ({current} kn)",
     "wind_against_ebb": "viento contra la vaciante ({current} kn)",
@@ -637,6 +646,7 @@
     "visibility": "visibilidad de {visibility} MN",
     "thunderstorms": "tormentas previstas",
     "thunderstorms_possible": "posibles tormentas",
+    "lightning": "rayos a {distance}",
     "visibility_measured": "visibilidad de {visibility} MN, medida cerca"
   },
   "level": {

@@ -3,7 +3,8 @@
 Predictions are requested in UTC, tides in meters above MLLW and currents in
 knots. Harmonic tide stations give hourly heights; subordinate stations give
 only highs and lows. Current stations give slack and peak times, whatever
-interval is asked for, so the hours in between are interpolated later.
+interval is asked for, so the hours in between are interpolated later. A NaN
+or infinite value is missing, and left out.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from typing import Any, Final
 
 import aiohttp
 
-from . import ProviderError, Station, TideEvent, Tides, fetch_json
+from . import ProviderError, Station, TideEvent, Tides, fetch_json, finite
 
 DATA_URL: Final = "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter"
 STATIONS_URL: Final = "https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi"
@@ -110,7 +111,8 @@ async def async_current_stations(session: aiohttp.ClientSession) -> list[Station
     """Return every current prediction station, one per station and depth bin.
 
     Stations whose current is weak and variable have no predictions, so
-    they're left out.
+    they're left out. Each bin's depth below the surface is kept, where the
+    list gives it.
     """
     payload = await fetch_json(
         session, f"{STATIONS_URL}/stations.json", {"type": "currentpredictions"}
@@ -122,11 +124,12 @@ async def async_current_stations(session: aiohttp.ClientSession) -> list[Station
                 name=item["name"],
                 latitude=float(item["lat"]),
                 longitude=float(item["lng"]),
+                depth=_depth(item.get("depth")),
             )
             for item in payload["stations"]
             if item.get("type") != "W"
         ]
-    except (KeyError, TypeError, ValueError) as err:
+    except (AttributeError, KeyError, TypeError, ValueError) as err:
         raise ProviderError(f"Unexpected current station list: {err}") from err
 
 
@@ -134,8 +137,9 @@ def parse_tide_events(payload: Any, station: str) -> tuple[TideEvent, ...]:
     """Read high and low tides."""
     try:
         return tuple(
-            TideEvent(_time(item["t"]), float(item["v"]), item["type"] == "H")
+            TideEvent(_time(item["t"]), height, item["type"] == "H")
             for item in _checked(payload, station)["predictions"]
+            if (height := finite(item["v"])) is not None
         )
     except (KeyError, TypeError, ValueError) as err:
         raise ProviderError(f"Unexpected tides for {station}: {err}") from err
@@ -147,8 +151,9 @@ def parse_tide_heights(
     """Read hourly tide heights."""
     try:
         return tuple(
-            (_time(item["t"]), float(item["v"]))
+            (_time(item["t"]), height)
             for item in _checked(payload, station)["predictions"]
+            if (height := finite(item["v"])) is not None
         )
     except (KeyError, TypeError, ValueError) as err:
         raise ProviderError(f"Unexpected tides for {station}: {err}") from err
@@ -162,13 +167,14 @@ def parse_currents(payload: Any, station: str) -> Currents:
         return Currents(
             station=station,
             events=tuple(
-                CurrentEvent(_time(item["Time"]), float(item["Velocity_Major"]))
+                CurrentEvent(_time(item["Time"]), speed)
                 for item in items
+                if (speed := finite(item["Velocity_Major"])) is not None
             ),
             flood_direction=_direction(first.get("meanFloodDir")),
             ebb_direction=_direction(first.get("meanEbbDir")),
         )
-    except (KeyError, TypeError, ValueError) as err:
+    except (AttributeError, KeyError, TypeError, ValueError) as err:
         raise ProviderError(f"Unexpected currents for {station}: {err}") from err
 
 
@@ -214,4 +220,15 @@ def _time(value: str) -> datetime:
 
 
 def _direction(value: Any) -> float | None:
-    return None if value in (None, "") else float(value) % 360
+    if value in (None, ""):
+        return None
+    direction = finite(value)
+    return None if direction is None else direction % 360
+
+
+def _depth(value: Any) -> float | None:
+    """Return a bin's depth, or None where the list doesn't give a number."""
+    try:
+        return None if value in (None, "") else finite(value)
+    except TypeError, ValueError:
+        return None

@@ -166,7 +166,8 @@
     "stop_tracking": "Ne plus suivre",
     "removed": "Retiré de {calendar}",
     "stopped": "SailCast ne le suit plus",
-    "not_yours": "Seul un administrateur, ou {sailor} connecté avec son propre compte, peut le retirer du calendrier."
+    "not_yours": "Seul un administrateur, ou {sailor} connecté avec son propre compte, peut le retirer du calendrier.",
+    "calendar_locked": "Vous ne pouvez pas modifier {calendar}, donc seul un administrateur peut le retirer du calendrier."
   },
   "add": {
     "title": "Ajouter à un calendrier",
@@ -215,6 +216,9 @@
     "off_chip": "Ajouter automatiquement les créneaux à un calendrier",
     "off_row": "Désactivé. {sailor} ajoute les créneaux un par un.",
     "change": "Modifier",
+    "details": "Détails",
+    "read_only": "Seul un administrateur peut modifier l'ajout automatique, mais vous pouvez rétablir les jours que vous avez retirés.",
+    "skipped_saved": "SailCast peut de nouveau ajouter les créneaux de {sailor} ces jours-là",
     "set_up": "Configurer",
     "saved_on": "Calendrier automatique activé pour {sailor}",
     "saved_off": "Calendrier automatique désactivé pour {sailor}"
@@ -469,6 +473,7 @@
     "comfort_hint": "Le confort modifie les notes, jamais un niveau de sécurité.",
     "user": "Utilisateur Home Assistant",
     "no_user": "Aucun",
+    "inactive_user": "Un utilisateur désactivé",
     "user_hint": "SailCast s'ouvre sur ce marin pour cet utilisateur."
   },
   "hours": {
@@ -550,8 +555,10 @@
       "gust": "Rafales",
       "wind_direction": "Direction du vent",
       "temperature": "Température de l'air",
-      "water_temperature": "Température de l'eau"
+      "water_temperature": "Température de l'eau",
+      "lightning": "Distance de la foudre"
     },
+    "lightning_hint": "La distance jusqu'au dernier impact de foudre, fournie par exemple par Blitzortung ou une station Tempest ou Ecowitt. Un impact à moins de {distance} rend chaque heure dangereuse, pour tous les bateaux, jusqu'à 30 minutes après l'impact.",
     "fetch_km": "Fetch (plan d'eau libre au vent) en km",
     "fetch_miles": "Fetch (plan d'eau libre au vent) en mi",
     "fetch_hint": "Facultatif. SailCast mesure le fetch dans chaque direction à partir de la carte ; indiquez une distance ici uniquement pour le remplacer.",
@@ -586,7 +593,8 @@
     "boat_in_use": "{sailor} n'a que ce bateau. Attribuez-lui d'abord un autre bateau.",
     "fetch_out_of_range": "Indiquez un fetch entre 0,05 et 100 km (environ 0,03 à 60 miles).",
     "invalid_sensor": "Choisissez un capteur pour chaque mesure, ou aucun.",
-    "notes_too_long": "Utilisez 500 caractères au maximum."
+    "notes_too_long": "Utilisez 500 caractères au maximum.",
+    "invalid_source": "Choisissez l'une des sources proposées, ou aucune."
   },
   "limits": {
     "wind": "Vent",
@@ -629,6 +637,7 @@
     "gusts": "rafales {gust} nd",
     "gusty": "rafaleux, {spread} nd au-dessus du vent moyen",
     "waves": "vagues {height}",
+    "waves_unknown": "hauteur des vagues inconnue",
     "steep_waves": "vagues courtes et creuses",
     "wind_against_flood": "vent contre le flot ({current} nd)",
     "wind_against_ebb": "vent contre le jusant ({current} nd)",
@@ -637,6 +646,7 @@
     "visibility": "visibilité {visibility} M",
     "thunderstorms": "orages prévus",
     "thunderstorms_possible": "orages possibles",
+    "lightning": "foudre à {distance}",
     "visibility_measured": "visibilité {visibility} M, mesurée à proximité"
   },
   "level": {

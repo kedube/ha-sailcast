@@ -25,8 +25,8 @@ export interface Actions {
   openDay(index: number): void;
   /** Add a window to a calendar, or show it if it's in one already. */
   openWindow(day: number, window: number): void;
+  /** Show a planned sail: its forecast now, and taking it out. */
   openPlanned(sail: PlannedSail): void;
-  removePlanned(sail: PlannedSail): void;
   openAuto(sailor: string): void;
   /** Change the sailor's hours on a day of the week, for that date only. */
   openHours(index: number): void;
@@ -103,6 +103,43 @@ export function dayAndDate(ctx: Ctx, day: Day): string {
 export function canActFor(ctx: Ctx, sailor: Sailor | undefined = ctx.sailor): boolean {
   const user = sailor?.user;
   return ctx.admin || (!!user && user === ctx.hass.user?.id);
+}
+
+/**
+ * Whether the user can take a planned sail out of its calendar, or stop
+ * watching it: they can act for its sailor, and change its calendar. The
+ * calendars SailCast lists are the ones the user can change; an
+ * administrator can change any, even one that's gone.
+ */
+export function canRemove(ctx: Ctx, sail: PlannedSail): boolean {
+  if (ctx.admin) return true;
+  const sailor = ctx.config.sailors.find((item) => item.id === sail.sailor);
+  return (
+    !!sailor &&
+    canActFor(ctx, sailor) &&
+    ctx.config.calendars.some((item) => item.entity_id === sail.calendar)
+  );
+}
+
+/**
+ * What the user can do with a sailor's automatic adding: an administrator
+ * can change all of it, and the sailor's own user, while it's on, can put
+ * back days they took out. Null when they can only read its summary.
+ */
+export function autoAccess(ctx: Ctx, sailor: Sailor): "change" | "skipped" | null {
+  if (ctx.admin) return "change";
+  return sailor.auto_calendar && canActFor(ctx, sailor) ? "skipped" : null;
+}
+
+/**
+ * Where a date is in the week, for the day view. A date that has passed, as
+ * after midnight, gives the week's first day.
+ */
+export function dayIndex(days: readonly Day[], date: string | undefined): number {
+  return Math.max(
+    0,
+    days.findIndex((day) => day.date === date),
+  );
 }
 
 /** Whether a day's hours are the whole day: one stretch without times, or none. */

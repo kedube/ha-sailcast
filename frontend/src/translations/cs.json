@@ -166,7 +166,8 @@
     "stop_tracking": "Přestat sledovat",
     "removed": "Odebráno z kalendáře {calendar}",
     "stopped": "SailCast už plavbu nesleduje",
-    "not_yours": "Odebrat ho z kalendáře může jen správce, nebo {sailor} přihlášený pod vlastním účtem."
+    "not_yours": "Odebrat ho z kalendáře může jen správce, nebo {sailor} přihlášený pod vlastním účtem.",
+    "calendar_locked": "Kalendář {calendar} nemůžete měnit, takže událost může odebrat jen správce."
   },
   "add": {
     "title": "Přidat do kalendáře",
@@ -215,6 +216,9 @@
     "off_chip": "Automaticky přidávat okna do kalendáře",
     "off_row": "Vypnuto. {sailor} přidává okna jednotlivě.",
     "change": "Změnit",
+    "details": "Podrobnosti",
+    "read_only": "Automatické přidávání může měnit jen správce, ale dny, které jste odebrali, můžete vrátit.",
+    "skipped_saved": "{sailor}: SailCast může v těchto dnech znovu přidávat okna",
     "set_up": "Nastavit",
     "saved_on": "{sailor}: automatický kalendář je zapnutý",
     "saved_off": "{sailor}: automatický kalendář je vypnutý"
@@ -469,6 +473,7 @@
     "comfort_hint": "Pohodlí mění skóre, nikdy hodnocení bezpečnosti.",
     "user": "Uživatel Home Assistant",
     "no_user": "Žádný",
+    "inactive_user": "Deaktivovaný uživatel",
     "user_hint": "Tomuto uživateli se SailCast otevře s tímto jachtařem."
   },
   "hours": {
@@ -550,8 +555,10 @@
       "gust": "Nárazy větru",
       "wind_direction": "Směr větru",
       "temperature": "Teplota vzduchu",
-      "water_temperature": "Teplota vody"
+      "water_temperature": "Teplota vody",
+      "lightning": "Vzdálenost blesku"
     },
+    "lightning_hint": "Vzdálenost k poslednímu úderu blesku, například z Blitzortung nebo ze stanice Tempest či Ecowitt. Úder blesku do vzdálenosti {distance} činí každou hodinu nebezpečnou pro každou loď, a to až do 30 minut po úderu.",
     "fetch_km": "Volná voda na návětrné straně (km)",
     "fetch_miles": "Volná voda na návětrné straně (mi)",
     "fetch_hint": "Nepovinné. SailCast měří volnou vodu v každém směru z mapy; jednu vzdálenost sem zadejte, jen pokud chcete měření nahradit.",
@@ -586,7 +593,8 @@
     "boat_in_use": "{sailor} pluje jen na této lodi. Nejdřív jachtaři přiřaďte jinou loď.",
     "fetch_out_of_range": "Zadejte volnou vodu 0,05 až 100 km (asi 0,03 až 60 mil).",
     "invalid_sensor": "Pro každé měření vyberte senzor, nebo žádný.",
-    "notes_too_long": "Použijte nejvýše 500 znaků."
+    "notes_too_long": "Použijte nejvýše 500 znaků.",
+    "invalid_source": "Vyberte jeden z navrhovaných zdrojů, nebo žádný."
   },
   "limits": {
     "wind": "Vítr",
@@ -629,6 +637,7 @@
     "gusts": "nárazy větru {gust} kn",
     "gusty": "nárazovitý vítr, o {spread} kn nad průměrem",
     "waves": "vlny {height}",
+    "waves_unknown": "výška vln neznámá",
     "steep_waves": "krátké strmé vlny",
     "wind_against_flood": "vítr proti přílivovému proudu ({current} kn)",
     "wind_against_ebb": "vítr proti odlivovému proudu ({current} kn)",
@@ -637,6 +646,7 @@
     "visibility": "viditelnost {visibility} NM",
     "thunderstorms": "předpověď bouřek",
     "thunderstorms_possible": "možné bouřky",
+    "lightning": "blesk ve vzdálenosti {distance}",
     "visibility_measured": "viditelnost {visibility} NM, naměřeno poblíž"
   },
   "level": {

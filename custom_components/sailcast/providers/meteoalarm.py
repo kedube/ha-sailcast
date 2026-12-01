@@ -34,11 +34,12 @@ import logging
 import math
 import re
 from typing import Any, Final
+from urllib.parse import quote
 
 import aiohttp
 
 from ..geo import distance_km, distance_to_area_km
-from . import ProviderError, fetch_bytes, fetch_json
+from . import ProviderError, fetch_bytes, fetch_json, parse_time
 
 LOGGER = logging.getLogger(__package__)
 
@@ -48,6 +49,8 @@ GEOCODES_URL: Final = (
     "https://gitlab.com/meteoalarm-pm-group/documents/-/raw/master/{name}"
 )
 GEOCODES_WAIT: Final = 300
+# The file is about 33 MB: room to grow to twice that, but not without end.
+GEOCODES_BYTES: Final = 64 * 1024 * 1024
 # The list of MeteoAlarm's files comes a page at a time.
 LIST_PAGE: Final = 100
 LIST_PAGES: Final = 10
@@ -132,6 +135,12 @@ _HEADLINE = re.compile(
 # Kinds the titles write as one word, as the rating knows them.
 _KINDS: Final = {"coastalevent": "coastal event"}
 _INFO = re.compile(r"<info>(.*?)</info>", re.S)
+_AWARENESS_LEVEL = re.compile(
+    r"<valueName>awareness_level</valueName>\s*<value>([^<]*)</value>"
+)
+_AWARENESS_TYPE = re.compile(
+    r"<valueName>awareness_type</valueName>\s*<value>([^<]*)</value>"
+)
 _GEOCODES = re.compile(r"^MeteoAlarm_Geocodes_\d{4}_\d{2}_\d{2}\.json$")
 
 type Ring = tuple[tuple[float, float], ...]
@@ -161,6 +170,18 @@ class Warning:
     def event(self) -> str:
         """Return the warning's name, such as "Yellow wind warning"."""
         return f"{self.level.capitalize()} {self.kind} warning"
+
+    @property
+    def key(self) -> str:
+        """Return what tells this warning apart, for keeping its text.
+
+        One message can hold several warnings, such as rain until noon and
+        wind after, so the link alone doesn't.
+        """
+        return (
+            f"{self.link}#{self.level} {self.kind}"
+            f" {self.onset.isoformat()} {self.expires.isoformat()}"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -214,11 +235,14 @@ async def async_get_warnings(
     return parse_feed(body.decode("utf-8", "replace"))
 
 
-async def async_get_details(session: aiohttp.ClientSession, link: str) -> Details:
+async def async_get_details(
+    session: aiohttp.ClientSession, warning: Warning
+) -> Details:
     """Return who sent a warning, and its description and advice."""
-    if not link.startswith("https://feeds.meteoalarm.org/"):
+    if not warning.link.startswith("https://feeds.meteoalarm.org/"):
         raise ProviderError("MeteoAlarm linked a warning elsewhere")
-    return parse_details((await fetch_bytes(session, link)).decode("utf-8", "replace"))
+    body = await fetch_bytes(session, warning.link)
+    return parse_details(body.decode("utf-8", "replace"), warning.level, warning.kind)
 
 
 async def async_geocodes_name(session: aiohttp.ClientSession) -> str:
@@ -243,14 +267,19 @@ async def async_geocodes_name(session: aiohttp.ClientSession) -> str:
 async def async_get_geocodes(session: aiohttp.ClientSession, name: str) -> bytes:
     """Return a file of region outlines, about 33 MB."""
     return await fetch_bytes(
-        session, GEOCODES_URL.format(name=name), wait=GEOCODES_WAIT
+        session,
+        GEOCODES_URL.format(name=quote(name, safe="")),
+        most=GEOCODES_BYTES,
+        wait=GEOCODES_WAIT,
     )
 
 
 def parse_feed(text: str) -> list[Warning]:
     """Read a feed's warnings, once each, leaving out green ones.
 
-    A warning that can't be read is left out, so it doesn't hide the rest.
+    Tests, exercises and cancellations are left out too, as the NWS's are;
+    an entry that doesn't say its status is kept. A warning that can't be
+    read is left out, so it doesn't hide the rest.
     """
     if "<feed" not in text:
         raise ProviderError("MeteoAlarm sent no feed")
@@ -264,11 +293,16 @@ def parse_feed(text: str) -> list[Warning]:
         link = _CAP_LINK.search(entry)
         if not match or not link or match.group(1).lower() not in LEVELS:
             continue
-        kind = match.group(2).lower().replace("-", " ")
+        status = _tag(entry, "status")
+        message = _tag(entry, "message_type")
+        if (status and status.casefold() != "actual") or (
+            message and message.casefold() == "cancel"
+        ):
+            continue
         try:
             found = Warning(
                 level=match.group(1).lower(),
-                kind=_KINDS.get(kind, kind),
+                kind=_kind(match.group(2)),
                 area=html.unescape(_tag(entry, "areaDesc") or match.group(3)),
                 regions=tuple(_REGION.findall(entry)),
                 outlines=tuple(_ring(points) for points in _POLYGON.findall(entry)),
@@ -282,7 +316,9 @@ def parse_feed(text: str) -> list[Warning]:
             problem = err
             continue
         # The feed lists a warning once for each of its regions and outlines.
-        if seen := warnings.get(found.link):
+        # One message can also hold several warnings, such as rain until noon
+        # and wind after, so only the same level, kind and times are merged.
+        if seen := warnings.get(found.key):
             found = replace(
                 seen,
                 area=seen.area
@@ -291,20 +327,27 @@ def parse_feed(text: str) -> list[Warning]:
                 regions=tuple(dict.fromkeys(seen.regions + found.regions)),
                 outlines=seen.outlines + found.outlines,
             )
-        warnings[found.link] = found
+        warnings[found.key] = found
     if problem is not None and not warnings:
         raise ProviderError(f"Unexpected MeteoAlarm warning: {problem}") from problem
     return list(warnings.values())
 
 
-def parse_details(text: str) -> Details:
-    """Read a warning's sender, description and advice, in English if it has them."""
+def parse_details(
+    text: str, level: str | None = None, kind: str | None = None
+) -> Details:
+    """Read a warning's sender, description and advice, in English if it has them.
+
+    A message can hold several warnings, so the text is the one for the
+    warning's level and kind, where the message says which is which.
+    """
     infos = _INFO.findall(text)
     if not infos:
         raise ProviderError("MeteoAlarm sent a warning with no text")
+    matching = [info for info in infos if _is_for(info, level, kind)] or infos
     info = next(
-        (info for info in infos if (_cap(info, "language") or "").startswith("en")),
-        infos[0],
+        (info for info in matching if (_cap(info, "language") or "").startswith("en")),
+        matching[0],
     )
     parts = [
         part for part in (_cap(info, "description"), _cap(info, "instruction")) if part
@@ -468,6 +511,27 @@ def _ring(points: str) -> Ring:
     )
 
 
+def _kind(text: str) -> str:
+    """Return a kind of warning as the rating knows it, such as "coastal event"."""
+    kind = text.strip().lower().replace("-", " ")
+    return _KINDS.get(kind, kind)
+
+
+def _is_for(info: str, level: str | None, kind: str | None) -> bool:
+    """Return whether a message's info is for a level and kind of warning.
+
+    Its awareness level reads like "2; yellow; Moderate", and its type like
+    "1; Wind". An info that doesn't say is taken to be for any.
+    """
+    found_level = _AWARENESS_LEVEL.search(info)
+    found_kind = _AWARENESS_TYPE.search(info)
+    if level and found_level and level not in found_level.group(1).lower():
+        return False
+    return not (
+        kind and found_kind and _kind(found_kind.group(1).rpartition(";")[2]) != kind
+    )
+
+
 def _tag(entry: str, name: str) -> str | None:
     match = re.search(rf"<cap:{name}>([^<]*)</cap:{name}>", entry)
     return match.group(1).strip() if match else None
@@ -481,4 +545,4 @@ def _cap(info: str, name: str) -> str | None:
 def _time(value: str | None) -> datetime:
     if not value:
         raise ValueError("no time")
-    return datetime.fromisoformat(value)
+    return parse_time(value)

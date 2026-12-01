@@ -166,7 +166,8 @@
     "stop_tracking": "Stoppen met volgen",
     "removed": "Verwijderd uit {calendar}",
     "stopped": "SailCast volgt de zeiltocht niet meer",
-    "not_yours": "Alleen een beheerder, of {sailor} met een eigen account, kan dit uit de agenda halen."
+    "not_yours": "Alleen een beheerder, of {sailor} met een eigen account, kan dit uit de agenda halen.",
+    "calendar_locked": "Je kunt {calendar} niet wijzigen, dus alleen een beheerder kan dit uit de agenda halen."
   },
   "add": {
     "title": "Aan een agenda toevoegen",
@@ -215,6 +216,9 @@
     "off_chip": "Vensters automatisch aan een agenda toevoegen",
     "off_row": "Uit. {sailor} voegt vensters één voor één toe.",
     "change": "Wijzigen",
+    "details": "Details",
+    "read_only": "Alleen een beheerder kan automatisch toevoegen wijzigen, maar dagen die je hebt weggehaald kun je terugzetten.",
+    "skipped_saved": "SailCast kan op die dagen weer vensters van {sailor} toevoegen",
     "set_up": "Instellen",
     "saved_on": "Automatische agenda aan voor {sailor}",
     "saved_off": "Automatische agenda uit voor {sailor}"
@@ -469,6 +473,7 @@
     "comfort_hint": "Comfort verandert scores, nooit een veiligheidsbeoordeling.",
     "user": "Home Assistant-gebruiker",
     "no_user": "Geen",
+    "inactive_user": "Een gedeactiveerde gebruiker",
     "user_hint": "Voor deze gebruiker opent SailCast met deze zeiler."
   },
   "hours": {
@@ -550,8 +555,10 @@
       "gust": "Windstoten",
       "wind_direction": "Windrichting",
       "temperature": "Luchttemperatuur",
-      "water_temperature": "Watertemperatuur"
+      "water_temperature": "Watertemperatuur",
+      "lightning": "Bliksemafstand"
     },
+    "lightning_hint": "De afstand tot de laatste blikseminslag, bijvoorbeeld van Blitzortung of een Tempest- of Ecowitt-station. Een inslag binnen {distance} maakt elk uur gevaarlijk, voor elke boot, tot 30 minuten na de inslag.",
     "fetch_km": "Open water aan loefzijde (km)",
     "fetch_miles": "Open water aan loefzijde (mijl)",
     "fetch_hint": "Optioneel. SailCast meet het open water in elke richting op de kaart; vul hier alleen een afstand in om dat te vervangen.",
@@ -586,7 +593,8 @@
     "boat_in_use": "{sailor} zeilt alleen met deze boot. Geef {sailor} eerst een andere boot.",
     "fetch_out_of_range": "Kies voor het open water een afstand tussen 0,05 en 100 km (ongeveer 0,03 tot 60 mijl).",
     "invalid_sensor": "Kies voor elke meting een sensor, of geen.",
-    "notes_too_long": "Gebruik maximaal 500 tekens."
+    "notes_too_long": "Gebruik maximaal 500 tekens.",
+    "invalid_source": "Kies een van de voorgestelde bronnen, of geen."
   },
   "limits": {
     "wind": "Wind",
@@ -629,6 +637,7 @@
     "gusts": "windstoten {gust} kn",
     "gusty": "vlagerig, {spread} kn boven het gemiddelde",
     "waves": "golven {height}",
+    "waves_unknown": "golfhoogte onbekend",
     "steep_waves": "korte, steile golven",
     "wind_against_flood": "wind tegen de vloed ({current} kn)",
     "wind_against_ebb": "wind tegen de eb ({current} kn)",
@@ -637,6 +646,7 @@
     "visibility": "zicht {visibility} zeemijl",
     "thunderstorms": "onweer verwacht",
     "thunderstorms_possible": "kans op onweer",
+    "lightning": "bliksem op {distance} afstand",
     "visibility_measured": "zicht {visibility} zeemijl, in de buurt gemeten"
   },
   "level": {

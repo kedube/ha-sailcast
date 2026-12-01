@@ -14,6 +14,7 @@ import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
+from custom_components.sailcast.geo import distance_km, distance_to_area_km
 from custom_components.sailcast.providers import ProviderError, openfreemap
 from custom_components.sailcast.providers.openfreemap import WaterTile
 from custom_components.sailcast.shoreline import (
@@ -116,6 +117,27 @@ def test_across_the_antimeridian() -> None:
     assert on_water
     assert found[30] == pytest.approx(9.99, abs=0.05)  # east
     assert found[90] == REACH_KM  # west
+
+
+def polygon(*corners: tuple[float, float]) -> dict[str, Any]:
+    """Return a GeoJSON polygon through corners given as (lon, lat)."""
+    return {"type": "Polygon", "coordinates": [[*map(list, corners), list(corners[0])]]}
+
+
+def test_areas_across_the_antimeridian() -> None:
+    """Warning areas just across 180° are near, and a ring across it stays whole."""
+    beyond = polygon((-179.95, 51.0), (-179.0, 51.0), (-179.0, 52.0), (-179.95, 52.0))
+    assert distance_to_area_km(51.5, 179.95, beyond) == pytest.approx(
+        distance_km(51.5, 179.95, 51.5, -179.95), rel=0.01
+    )
+    across = polygon((179.0, 51.0), (-179.5, 51.0), (-179.5, 52.0), (179.0, 52.0))
+    assert distance_to_area_km(51.5, -179.8, across) == 0.0
+    assert distance_to_area_km(51.5, 179.8, across) == 0.0
+    past = polygon((179.0, 51.0), (180.5, 51.0), (180.5, 52.0), (179.0, 52.0))
+    assert distance_to_area_km(51.5, -179.8, past) == 0.0
+    # An area on the far side of the world doesn't take in the place.
+    far = polygon((170.0, -1.0), (190.0, -1.0), (190.0, 1.0), (170.0, 1.0))
+    assert distance_to_area_km(0.0, 0.0, far) > 10_000
 
 
 def test_open_sea() -> None:

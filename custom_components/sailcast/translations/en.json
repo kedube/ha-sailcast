@@ -79,7 +79,11 @@
                 "gust": "Gusts",
                 "wind_direction": "Wind direction",
                 "temperature": "Air temperature",
-                "water_temperature": "Water temperature"
+                "water_temperature": "Water temperature",
+                "lightning": "Lightning distance"
+              },
+              "data_description": {
+                "lightning": "The distance to the latest strike, such as from Blitzortung, a Tempest or an Ecowitt station. A strike within 10 miles (16 km) makes every hour dangerous, for every boat, until 30 minutes after it."
               }
             }
           }
@@ -497,6 +501,10 @@
       "title": "Current station {station} isn't answering",
       "description": "{provider} hasn't returned predictions for current station {station} for a day. SailCast uses the predictions it saved earlier for {spots} while they still cover the week. If it keeps failing, edit {spots} in SailCast's settings and pick another station, or none."
     },
+    "failing_marine": {
+      "title": "Wave forecasts aren't coming",
+      "description": "Open-Meteo hasn't returned wave forecasts for {spots} for half a day. SailCast uses the wave forecast it already has while it lasts, and rates hours whose waves aren't known Caution or worse. Open-Meteo usually comes back on its own. If it doesn't, check that Home Assistant can reach marine-api.open-meteo.com."
+    },
     "budget_low": {
       "title": "Open-Meteo's free calls are running low",
       "description": "SailCast has used {calls} of Open-Meteo's 10,000 free calls today, so it now updates the forecast every three hours instead of every hour, and the wind map rests until tomorrow. Anything else on the same internet connection shares the allowance. The count starts again at midnight UTC."
@@ -507,7 +515,7 @@
     },
     "worldtides_key_rejected": {
       "title": "WorldTides refused SailCast's key",
-      "description": "WorldTides answered: \"{error}\". Check the key in SailCast's options (Settings → Devices & services → SailCast → Configure) and your account's credits at worldtides.info. Until then, SailCast uses the tide predictions it saved for {spots} while they last."
+      "description": "WorldTides answered: \"{error}\". Check the key in SailCast's options (Settings → Devices & services → SailCast → Configure) and your account's credits at worldtides.info. SailCast asks WorldTides again every 6 hours, and at once when you change the key. Until then, it uses the tide predictions it saved for {spots} while they last."
     }
   },
   "options": {

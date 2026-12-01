@@ -7,8 +7,10 @@ afternoon?". The tools only read. The ratings and windows they give come from
 SailCast's rules, and the prompt says never to contradict or soften them.
 
 The forecast is for the person asking: the sailor linked to their Home
-Assistant user, or the one they picked in the panel. Questions about another
-sailor name them.
+Assistant user, or for a user with no sailor linked, the one they picked in
+the panel. Questions about another sailor name them. The prompt names every
+sailor, but gives the skill and boats of only the one asking; the tools give
+the rest for whoever a question names.
 """
 
 from __future__ import annotations
@@ -72,11 +74,7 @@ class SailCastAPI(llm.API):
         asking = _asking(self.hass, profiles, llm_context)
         units = Units(self.hass)
         now = dt_util.now()
-        sailors = "; ".join(
-            f"{sailor.name} ({sailor.skill.value}; boats: "
-            f"{', '.join(_names(profiles, sailor))})"
-            for sailor in profiles.sailors.values()
-        )
+        sailors = ", ".join(sailor.name for sailor in profiles.sailors.values())
         prompt = PROMPT.format(
             height=units.names["height"],
             temperature=units.names["temperature"],
@@ -86,7 +84,10 @@ class SailCastAPI(llm.API):
                 for day in (now.date() + timedelta(days=i) for i in range(7))
             ),
             sailors=sailors,
-            asking=f" The person asking is {asking.name}." if asking else "",
+            asking=f" The person asking is {asking.name} ({asking.skill.value}; "
+            f"boats: {', '.join(_names(profiles, asking))})."
+            if asking
+            else "",
             spots=", ".join(spot.name for spot in profiles.spots.values()),
         )
         return llm.APIInstance(
@@ -263,17 +264,22 @@ def _loaded(hass: HomeAssistant) -> SailCastData | None:
 def _asking(
     hass: HomeAssistant, profiles: Profiles, llm_context: llm.LLMContext
 ) -> Sailor | None:
-    """Return the sailor asking: picked in the panel, or linked to their user."""
+    """Return the sailor asking: linked to their user, or picked in the panel.
+
+    The linked sailor comes first: the panel remembers whichever sailor was
+    last looked at, which may be someone else's week, and their ratings
+    follow their own skill.
+    """
     user = llm_context.context.user_id if llm_context.context else None
     if user is None:
         return None
-    if (store := hass.data.get(DATA_STORE)) and (
-        sailor := profiles.sailors.get(store.preferences(user).get("sailor", ""))
-    ):
-        return sailor
-    return next(
+    if linked := next(
         (sailor for sailor in profiles.sailors.values() if sailor.user == user), None
-    )
+    ):
+        return linked
+    if store := hass.data.get(DATA_STORE):
+        return profiles.sailors.get(store.preferences(user).get("sailor", ""))
+    return None
 
 
 def _usual_spot(

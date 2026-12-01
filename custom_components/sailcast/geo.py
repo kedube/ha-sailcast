@@ -29,7 +29,9 @@ def distance_to_area_km(lat: float, lon: float, geometry: dict[str, Any]) -> flo
     """Return how far a point is from a GeoJSON polygon, or 0 inside it.
 
     It works on a flat projection around the point, which is close enough for
-    the few tens of kilometers that matter here.
+    the few tens of kilometers that matter here. Longitudes go round the
+    antimeridian the short way, so a point at 179.9° is near a polygon at
+    -179.9°, and a ring that crosses it stays in one piece.
     """
     if geometry["type"] == "Polygon":
         polygons = [geometry["coordinates"]]
@@ -39,15 +41,22 @@ def distance_to_area_km(lat: float, lon: float, geometry: dict[str, Any]) -> flo
         raise ValueError(f"Unsupported geometry {geometry['type']}")
     scale = math.cos(math.radians(lat))
 
-    def project(point: Sequence[float]) -> tuple[float, float]:
-        return (
-            (point[0] - lon) * scale * KM_PER_DEGREE,
-            (point[1] - lat) * KM_PER_DEGREE,
-        )
+    def project(ring: Ring) -> list[tuple[float, float]]:
+        # The first corner is placed the short way from the point, and each
+        # next one the short way from the corner before.
+        projected = []
+        east, previous = 0.0, lon
+        for point in ring:
+            east += (point[0] - previous + 180) % 360 - 180
+            previous = point[0]
+            projected.append(
+                (east * scale * KM_PER_DEGREE, (point[1] - lat) * KM_PER_DEGREE)
+            )
+        return projected
 
     nearest = math.inf
     for polygon in polygons:
-        rings = [[project(point) for point in ring] for ring in polygon]
+        rings = [project(ring) for ring in polygon]
         # GeoJSON allows an empty polygon, which is nowhere.
         if not rings:
             continue
@@ -91,11 +100,19 @@ def angle_between(a: float, b: float) -> float:
     return 360 - difference if difference > 180 else difference
 
 
-def mean_direction(values: Sequence[float | None]) -> float:
-    """Return the average of compass directions, so 350° and 10° make 0°."""
-    known = [math.radians(value) for value in values if value is not None]
+def mean_direction(values: Sequence[float | None]) -> float | None:
+    """Return the average of compass directions, so 350° and 10° make 0°.
+
+    Values that are missing or aren't numbers are left out, and with none
+    left the direction isn't known.
+    """
+    known = [
+        math.radians(value)
+        for value in values
+        if value is not None and math.isfinite(value)
+    ]
     if not known:
-        return 0.0
+        return None
     x = sum(math.cos(value) for value in known)
     y = sum(math.sin(value) for value in known)
     return math.degrees(math.atan2(y, x)) % 360

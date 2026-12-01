@@ -99,7 +99,11 @@ class MarineWarningSensor(SpotEntity, BinarySensorEntity):
 
 
 class GoodToSailSensor(SailorEntity, BinarySensorEntity):
-    """On during one of the sailor's windows at the spot, in their usual boat."""
+    """On during one of the sailor's windows at the spot, in their usual boat.
+
+    It turns on and off as a window starts and ends, such as at sunset, not
+    on the next hour.
+    """
 
     def __init__(
         self, coordinator: ResultsCoordinator, sailor: Sailor, spot: Spot
@@ -118,4 +122,21 @@ class GoodToSailSensor(SailorEntity, BinarySensorEntity):
             window.start <= now < window.end
             for day in boat.days
             for window in day.windows
+        )
+
+    def next_change(self) -> datetime | None:
+        """Return when a window next starts or ends."""
+        outlook = self.outlook()
+        if outlook is None or (boat := outlook.default) is None:
+            return None
+        now = dt_util.utcnow()
+        return min(
+            (
+                edge
+                for day in boat.days
+                for window in day.windows
+                for edge in (window.start, window.end)
+                if edge > now
+            ),
+            default=None,
         )

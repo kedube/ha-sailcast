@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 import math
 from unittest.mock import AsyncMock, patch
+from zoneinfo import ZoneInfo
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -14,13 +15,16 @@ from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from custom_components.sailcast.geo import distance_to_area_km
 from custom_components.sailcast.providers import (
     ProviderError,
+    fetch_bytes,
     fetch_json,
+    metar,
+    ndbc,
     noaa_coops,
     nws,
     open_meteo,
 )
 
-from .conftest import BAY_POINT, HARBOR_POINT, fixture, mock_suggestions
+from .conftest import BAY_POINT, FIXTURES, HARBOR_POINT, fixture, mock_suggestions
 
 BEGIN = date(2026, 11, 2)
 
@@ -53,7 +57,7 @@ def test_marine() -> None:
 
 def test_open_meteo_calls() -> None:
     """Calls are counted the way Open-Meteo counts them."""
-    # 8 variables from 3 models over 8 days: 2.4 calls a place.
+    # 8 variables from 3 models over 9 days: 2.4 calls a place.
     assert open_meteo.forecast_calls(3) == pytest.approx(7.2)
     assert open_meteo.marine_calls(2) == 2
 
@@ -265,3 +269,297 @@ async def test_requests_name_the_app(
     await fetch_json(async_get_clientsession(hass), "https://example.com/data")
     headers = aioclient_mock.mock_calls[0][3]
     assert headers["User-Agent"].startswith("SailCast")
+
+
+def alert_payload(**changes: object) -> dict[str, object]:
+    """Return the recorded Small Craft Advisory, with some properties changed."""
+    payload = fixture("nws_alerts")
+    payload["features"] = payload["features"][:1]
+    payload["features"][0]["properties"].update(changes)
+    return payload
+
+
+def test_alerts_until_further_notice() -> None:
+    """An alert with no end runs to the end of the next local day."""
+    pacific = ZoneInfo("America/Los_Angeles")
+    (alert,) = nws.parse_alerts(
+        alert_payload(
+            onset="2026-11-03T13:00:00-08:00",
+            expires="2026-11-03T19:00:00-08:00",
+            ends=None,
+        ),
+        {"PZZ745"},
+        local=pacific,
+    )
+    assert alert.start == datetime(2026, 11, 3, 21, tzinfo=UTC)
+    assert alert.end == datetime(2026, 11, 5, tzinfo=pacific)
+    # Its message expiring before its onset still leaves it counting.
+    (alert,) = nws.parse_alerts(
+        alert_payload(
+            onset="2026-11-04T09:00:00-08:00",
+            expires="2026-11-03T16:00:00-08:00",
+            ends=None,
+        ),
+        {"PZZ745"},
+        local=pacific,
+    )
+    assert alert.start < alert.end == datetime(2026, 11, 6, tzinfo=pacific)
+    # So does an end before the start.
+    (alert,) = nws.parse_alerts(
+        alert_payload(
+            onset="2026-11-04T09:00:00-08:00", ends="2026-11-04T08:00:00-08:00"
+        ),
+        {"PZZ745"},
+        local=pacific,
+    )
+    assert alert.start < alert.end
+
+
+def test_alerts_need_offsets() -> None:
+    """A time that doesn't say its offset from UTC can't be placed."""
+    with pytest.raises(ProviderError, match="offset"):
+        nws.parse_alerts(alert_payload(onset="2026-11-03T13:00:00"), {"PZZ745"})
+    with pytest.raises(ProviderError):
+        nws.parse_alerts({"features": ["odd"]}, {"PZZ745"})
+    with pytest.raises(ProviderError):
+        nws.parse_alerts(None, {"PZZ745"})
+
+
+@pytest.mark.parametrize("payload", [None, [], {"hourly": {}}, {"hourly": []}])
+def test_forecast_unreadable(payload: object) -> None:
+    """An answer without hours is an error, not a crash."""
+    with pytest.raises(ProviderError):
+        open_meteo.parse_forecast(payload, 1)
+
+
+def test_forecast_odd_values() -> None:
+    """Text in a series is an error; NaN and infinity are missing values."""
+    hours = {"time": [1793577600, 1793581200]}
+    with pytest.raises(ProviderError):
+        open_meteo.parse_marine({"hourly": hours | {"wave_height": ["x", 1]}}, 1)
+    with pytest.raises(ProviderError):
+        open_meteo.parse_marine({"hourly": {"time": ["soon", 1]}}, 1)
+    with pytest.raises(ProviderError):
+        open_meteo.parse_marine({"hourly": {"time": [1e30, 1]}}, 1)
+    (marine,) = open_meteo.parse_marine(
+        {"hourly": hours | {"wave_height": [math.nan, math.inf]}}, 1
+    )
+    assert marine.values["wave_height"] == (None, None)
+
+
+def test_forecast_covers_the_last_local_day() -> None:
+    """The week's seventh local day is whole even far west of UTC."""
+    params = open_meteo._params([(21.3, -157.9)], ("wind_speed_10m",))
+    days = int(params["past_days"]) + int(params["forecast_days"])
+    now = datetime(2026, 11, 3, 23, 30, tzinfo=UTC)
+    first = datetime.combine(now.date() - timedelta(days=1), time(), UTC)
+    last_hour = first + timedelta(days=days) - timedelta(hours=1)
+    for name in ("Pacific/Honolulu", "Pacific/Pago_Pago", "Pacific/Kiritimati"):
+        zone = ZoneInfo(name)
+        seventh = now.astimezone(zone).date() + timedelta(days=6)
+        end = datetime.combine(seventh + timedelta(days=1), time(), zone)
+        assert last_hour >= end - timedelta(hours=1), name
+    # The cost doesn't change: still under two weeks.
+    assert open_meteo.forecast_calls(3) == pytest.approx(7.2)
+    assert open_meteo.wind_calls(1) == 1
+
+
+async def test_empty_and_oversized_answers(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """An empty answer is no data; one far too big is an error."""
+    session = async_get_clientsession(hass)
+    aioclient_mock.get("https://example.com/empty", text="")
+    assert await fetch_json(session, "https://example.com/empty") is None
+    aioclient_mock.get("https://example.com/big", text="[" + "1," * 600 + "1]")
+    with pytest.raises(ProviderError, match="more than"):
+        await fetch_json(session, "https://example.com/big", most=1000)
+    with pytest.raises(ProviderError, match="more than"):
+        await fetch_bytes(session, "https://example.com/big", most=1000)
+    # A limit reads the start, for files read in part.
+    assert len(await fetch_bytes(session, "https://example.com/big", limit=10)) == 10
+    aioclient_mock.get("https://example.com/error", status=500, text="x" * 100_000)
+    with pytest.raises(ProviderError) as caught:
+        await fetch_json(session, "https://example.com/error")
+    assert len(str(caught.value)) < 300
+
+
+async def test_zones_without_answers(hass: HomeAssistant) -> None:
+    """Empty or odd answers about zones are no zones, or an error, not a crash."""
+    session = async_get_clientsession(hass)
+    answers = AsyncMock(side_effect=[None, None])
+    with patch.object(nws, "fetch_json", answers):
+        assert await nws.async_marine_zones(session, *BAY_POINT) == ([], True)
+    answers = AsyncMock(side_effect=[{"features": [{"properties": []}]}])
+    with patch.object(nws, "fetch_json", answers), pytest.raises(ProviderError):
+        await nws.async_marine_zones(session, *BAY_POINT)
+    answers = AsyncMock(
+        side_effect=[{"features": []}, {"properties": {"cwa": "SGX"}}, []]
+    )
+    with patch.object(nws, "fetch_json", answers), pytest.raises(ProviderError):
+        await nws.async_marine_zones(session, *BAY_POINT)
+
+
+async def test_every_office_zone_is_measured(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """An office with many zones still finds the nearest, wherever it's listed."""
+    near = fixture("nws_zone_PZZ740")
+    far = {
+        "geometry": {
+            "type": "Polygon",
+            "coordinates": [[[-120, 30], [-119, 30], [-119, 31], [-120, 30]]],
+        }
+    }
+    listing = [
+        {"properties": {"id": f"PZZ{number}", "name": f"Zone {number}", "cwa": ["SGX"]}}
+        for number in range(800, 830)
+    ]
+    aioclient_mock.get(
+        f"{nws.API}/zones",
+        params={"point": f"{BAY_POINT[0]:.4f},{BAY_POINT[1]:.4f}"},
+        json={"features": []},
+    )
+    aioclient_mock.get(
+        f"{nws.API}/points/{BAY_POINT[0]:.4f},{BAY_POINT[1]:.4f}",
+        json=fixture("nws_points_bay"),
+    )
+    aioclient_mock.get(f"{nws.API}/zones", json={"features": listing})
+    for number in range(800, 830):
+        aioclient_mock.get(
+            f"{nws.API}/zones/coastal/PZZ{number}", json=near if number == 829 else far
+        )
+    zones, covered = await nws.async_marine_zones(
+        async_get_clientsession(hass), *BAY_POINT
+    )
+    assert covered
+    assert len(zones) == 30
+    assert zones[0].id == "PZZ829"
+
+
+def test_noaa_odd_values() -> None:
+    """NaN and infinite predictions are missing; an odd list is an error."""
+    hourly = {
+        "predictions": [
+            {"t": "2026-11-02 00:00", "v": "NaN"},
+            {"t": "2026-11-02 01:00", "v": "inf"},
+            {"t": "2026-11-02 02:00", "v": "0.5"},
+        ]
+    }
+    assert noaa_coops.parse_tide_heights(hourly, "x") == (
+        (datetime(2026, 11, 2, 2, tzinfo=UTC), 0.5),
+    )
+    currents = fixture("noaa_currents_PCT0056_1")
+    first = currents["current_predictions"]["cp"][0]
+    first["Velocity_Major"] = "nan"
+    first["meanFloodDir"] = "nan"
+    found = noaa_coops.parse_currents(currents, "PCT0056_1")
+    assert len(found.events) == 76
+    assert found.flood_direction is None
+    with pytest.raises(ProviderError):
+        noaa_coops.parse_currents({"current_predictions": {"cp": ["odd"]}}, "x")
+
+
+async def test_odd_current_station_list(hass: HomeAssistant) -> None:
+    """A station list that isn't one is an error, not a crash."""
+    answers = AsyncMock(return_value={"stations": ["odd"]})
+    with patch.object(noaa_coops, "fetch_json", answers), pytest.raises(ProviderError):
+        await noaa_coops.async_current_stations(async_get_clientsession(hass))
+
+
+def test_buoy_odd_values() -> None:
+    """NaN and infinite readings are missing, like "MM"."""
+    text = (
+        "#YY  MM DD hh mm WDIR WSPD GST\n"
+        "#yr  mo dy hr mn degT m/s  m/s\n"
+        "2026 11 02 22 26  nan  inf   5\n"
+        "2026 11 02 22 16  200    4   6\n"
+    )
+    readings = ndbc.parse_readings(text)
+    assert readings.get("wind_direction").value == 200  # type: ignore[union-attr]
+    assert readings.get("wind").value == pytest.approx(4 * 1.943844)  # type: ignore[union-attr]
+    assert readings.get("gust").time.minute == 26  # type: ignore[union-attr]
+
+
+async def test_station_ids_stay_in_their_path(hass: HomeAssistant) -> None:
+    """An ID put in an address can't reach another of the service's pages."""
+    session = async_get_clientsession(hass)
+    answers = AsyncMock(return_value=b"")
+    with patch.object(ndbc, "fetch_bytes", answers), pytest.raises(ProviderError):
+        await ndbc.async_get_readings(session, "46225/../x")
+    assert "46225%2F..%2FX.txt" in answers.call_args.args[1]
+    answers = AsyncMock(return_value=b"")
+    with patch.object(ndbc, "fetch_bytes", answers):
+        await ndbc.async_anemometer_height(session, "a&b=c")
+    assert answers.call_args.args[1].endswith("station=A%26B%3DC")
+
+
+async def test_no_airports_or_reports(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """aviationweather.gov's empty answer for no data is nothing, not a failure."""
+    assert metar.parse_airports(None) == []
+    assert metar.parse_reports(None) == {}
+    aioclient_mock.get(metar.STATIONINFO_URL, status=204, text="")
+    aioclient_mock.get(metar.METAR_URL, status=204, text="")
+    session = async_get_clientsession(hass)
+    assert await metar.async_airports_near(session, 0.0, -140.0, 40) == []
+    assert await metar.async_get_reports(session, ["KSAN"]) == {}
+    # Odd items are passed over.
+    assert metar.parse_airports([{"siteType": 5}, {"siteType": ["METAR"]}]) == []
+    assert metar.parse_reports([{"icaoId": ["K"], "obsTime": 1}]) == {}
+    nan = metar.parse_reports([{"icaoId": "KAAA", "obsTime": 100, "wspd": math.nan}])
+    assert nan["KAAA"].get("wind") is None
+
+
+async def test_airports_across_the_antimeridian(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """A box across the antimeridian is asked for in two halves."""
+    east_half, west_half = metar.boxes(-16.8, 179.9, 40)
+    for box, airport in (
+        (west_half, {"icaoId": "NFNM", "lat": -16.69, "lon": -179.88}),
+        (east_half, {"icaoId": "NFNA", "lat": -17.0, "lon": 179.6}),
+    ):
+        aioclient_mock.get(
+            metar.STATIONINFO_URL,
+            params={"bbox": box},
+            json=[airport | {"site": "An airport", "siteType": ["METAR"]}],
+        )
+    found = await metar.async_airports_near(
+        async_get_clientsession(hass), -16.8, 179.9, 40
+    )
+    assert {airport.id for airport in found} == {"NFNM", "NFNA"}
+    boxes = [call[1].query["bbox"] for call in aioclient_mock.mock_calls]
+    assert len(boxes) == 2
+    for box in boxes:
+        south, west_edge, north, east_edge = (float(part) for part in box.split(","))
+        assert -180 <= west_edge < east_edge <= 180
+        assert south < -16.8 < north
+    assert metar.boxes(-16.8, -179.9, 40)[1].split(",")[3].startswith("-179.5")
+    assert len(metar.boxes(89.9, 0, 40)) == 1
+    assert metar.boxes(89.9, 0, 40)[0].split(",")[2] == "90.0000"
+
+
+def test_buoy_average_period() -> None:
+    """A buoy's wave period is its average, like the forecast's mean period."""
+    readings = ndbc.parse_readings((FIXTURES / "ndbc_46258.txt").read_text())
+    # The newest row's dominant period is 15 s, and its average 9.3 s.
+    assert readings.get("wave_period").value == 9.3  # type: ignore[union-attr]
+
+
+async def test_buoy_marine_has_the_wave_period(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """The forecast at buoys has the mean wave period, to compare with theirs."""
+    aioclient_mock.get(open_meteo.MARINE_URL, json=fixture("open_meteo_marine_buoys"))
+    marine = await open_meteo.async_get_buoy_marine(
+        async_get_clientsession(hass), [(32.7, -117.5), (32.7, -117.2)]
+    )
+    requested = aioclient_mock.mock_calls[0][1].query["hourly"].split(",")
+    assert "wave_period" in requested
+    assert all(
+        all(value is not None for value in place.values["wave_period"])
+        for place in marine
+    )
+    assert open_meteo.buoy_calls(2) == 2

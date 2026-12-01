@@ -17,8 +17,10 @@ ratings beside it. AI never sets a rating.
 Briefings are written only when someone opens the panel or asks for one, as
 that user, so Home Assistant's permission check for the AI task applies, and
 never in the background. Each is kept on disk, per sailor and language, while
-the ratings, windows and warnings of the hours to come stay the same; after
-that the panel says the forecast has changed and offers a new one.
+the ratings, windows and warnings of the hours to come, the sailor's spots
+and boats, and the spots' notes stay the same; after that the panel says the
+forecast has changed and offers a new one. A pick shows its window's score
+now, which can move a little while the briefing stays current.
 """
 
 from __future__ import annotations
@@ -65,6 +67,10 @@ LONGEST: Final = {
     "note": 450,
     "recheck": 300,
 }
+# Facts under this prefix are the windows' scores now, which picks show but
+# which don't make a briefing out of date.
+SCORE: Final = "score|"
+NOTES: Final = "notes|"
 INSTRUCTIONS: Final = """\
 You write the weekly briefing at the top of SailCast, a sailing forecast, for \
 {sailor}. Write in {language}, as plain text: no Markdown, lists, headings or \
@@ -170,14 +176,22 @@ def facts(weeks: Sequence[BoatWeek], now: datetime) -> dict[str, str]:
     """Return what a briefing depends on, for the hours to come.
 
     Those are, for each spot and boat, the hours the boat can sail in: each
-    one's rating, whether it's in a window, and its warnings. The spots'
-    notes count too.
+    one's rating, whether it's in a window, and its warnings. Which boats the
+    sailor has at which spots counts too, so a spot or boat taken away makes
+    the briefing out of date, and so do the spots' notes, even cleared ones.
+    The windows' scores come along for the picks, under SCORE.
     """
-    found: dict[str, str] = {}
+    found: dict[str, str] = {
+        "boats": ",".join(
+            sorted(f"{item.outlook.spot.id}|{item.boat.boat.id}" for item in weeks)
+        )
+    }
     for item in weeks:
         spot, boat = item.outlook.spot, item.boat.boat
-        if spot.notes:
-            found[f"notes|{spot.id}"] = spot.notes
+        found[f"{NOTES}{spot.id}"] = spot.notes or ""
+        for day in item.week["days"]:
+            for window in day["windows"]:
+                found[_score_key(spot.id, boat.id, window)] = str(window["score"])
         windows = [
             (
                 datetime.fromisoformat(window["start"]),
@@ -195,6 +209,20 @@ def facts(weeks: Sequence[BoatWeek], now: datetime) -> dict[str, str]:
                     f"{hour['rating']}{'+' if window else ''}|{warnings}"
                 )
     return found
+
+
+def _score_key(spot: str, boat: str, window: Mapping[str, Any]) -> str:
+    """Return the fact a window's score is kept under."""
+    return f"{SCORE}{spot}|{boat}|{window['start']}|{window['end']}"
+
+
+def _stored_pick(pick: Mapping[str, Any]) -> dict[str, Any]:
+    """Return a saved pick, or raise if it lacks what finds its window."""
+    if not all(
+        isinstance(pick[name], str) for name in ("spot", "boat", "start", "end")
+    ):
+        raise ValueError("A saved pick doesn't say which window it is")
+    return dict(pick)
 
 
 def instructions(data: Mapping[str, Any], sailor: Sailor, language: str) -> str:
@@ -280,15 +308,28 @@ class Briefing:
     facts: Facts = field(repr=False)
 
     def current(self, now_facts: Facts) -> bool:
-        """Return whether the hours still to come look as they did."""
-        return all(self.facts.get(key) == value for key, value in now_facts.items())
+        """Return whether the hours still to come look as they did.
+
+        A briefing saved by SailCast 1.02 or earlier has no "boats" and noted
+        only the notes that weren't empty, so it isn't dated by those alone.
+        """
+        old = "boats" not in self.facts
+        return all(
+            self.facts.get(key, "" if old and key.startswith(NOTES) else None) == value
+            for key, value in now_facts.items()
+            if not key.startswith(SCORE) and not (old and key == "boats")
+        )
 
     def as_dict(self, now_facts: Facts) -> dict[str, Any]:
-        """Return the briefing for the panel."""
+        """Return the briefing for the panel, each pick with its window's score now."""
+        picks = []
+        for pick in self.picks:
+            score = now_facts.get(_score_key(pick["spot"], pick["boat"], pick))
+            picks.append(dict(pick) | ({"score": int(score)} if score else {}))
         return {
             "headline": self.headline,
             "summary": self.summary,
-            "picks": [dict(pick) for pick in self.picks],
+            "picks": picks,
             "days": dict(self.days),
             "recheck": self.recheck,
             "made": self.made.isoformat(),
@@ -314,7 +355,7 @@ class Briefing:
         return cls(
             headline=str(item["headline"]),
             summary=str(item["summary"]),
-            picks=tuple(dict(pick) for pick in item["picks"]),
+            picks=tuple(_stored_pick(pick) for pick in item["picks"]),
             days={str(date): str(note) for date, note in item["days"].items()},
             recheck=str(item["recheck"]),
             made=datetime.fromisoformat(item["made"]),
@@ -395,7 +436,11 @@ class Briefings:
                 days=answer["days"],
                 recheck=answer["recheck"],
                 made=dt_util.utcnow(),
-                facts=dict(found),
+                facts={
+                    key: value
+                    for key, value in found.items()
+                    if not key.startswith(SCORE)
+                },
             )
             self._kept[key] = briefing
             self._store.async_delay_save(self._data, SAVE_DELAY)

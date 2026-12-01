@@ -8,7 +8,7 @@ Advice never changes a rating; it explains the conditions behind one.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final
 
@@ -122,13 +122,14 @@ def _wind(
         advice.append(Advice(key, "windy"))
     if (limit := SKILL_WIND_LIMITS[skill]) is not None:
         over = [hour for hour in hours if hour.wind > limit]
-        if len(over) == 1:
-            values = {"limit": limit, "time": over[0].start.isoformat()}
-            advice.append(Advice("over_limit_hour", "alert", values, True))
-        elif over:
-            values = {"limit": limit, **_span(over)}
-            advice.append(Advice("over_limit", "alert", values, True))
-        elif summary.wind_high >= limit - NEAR_LIMIT:
+        for stretch in _stretches(over):
+            if len(stretch) == 1:
+                values = {"limit": limit, "time": stretch[0].start.isoformat()}
+                advice.append(Advice("over_limit_hour", "alert", values, True))
+            else:
+                values = {"limit": limit, **_span(stretch)}
+                advice.append(Advice("over_limit", "alert", values, True))
+        if not over and summary.wind_high >= limit - NEAR_LIMIT:
             advice.append(Advice("near_limit", "alert", {"limit": limit}))
     if summary.wind_high >= limits.wind[0] - REEF_MARGIN:
         advice.append(Advice("depower" if limits.small else "reef", "sail"))
@@ -143,12 +144,14 @@ def _water(
     if summary.waves is not None:
         waves = {"low": summary.waves[0], "high": summary.waves[1]}
         advice.append(Advice("waves", "waves", waves))
-    if against := [hour for hour in hours if _against_current(hour)]:
-        flow = "flood" if (against[0].current or 0) > 0 else "ebb"
-        advice.append(
-            Advice("against_current", "current", {"flow": flow, **_span(against)}, True)
-        )
-    if size is SizeClass.DINGHY and compass_point(summary.direction) in spot.offshore:
+    against = [hour for hour in hours if _against_current(hour)]
+    for stretch in _stretches(against, key=_flow):
+        values = {"flow": _flow(stretch[0]), **_span(stretch)}
+        advice.append(Advice("against_current", "current", values, True))
+    # Hour by hour, as the rating judges it.
+    if size is SizeClass.DINGHY and any(
+        compass_point(hour.wind_direction) in spot.offshore for hour in hours
+    ):
         advice.append(Advice("offshore", "beach", hot=True))
     if summary.water_temperature is not None:
         water = {"temperature": summary.water_temperature}
@@ -194,6 +197,28 @@ def _span(hours: Sequence[Hour]) -> dict[str, str]:
         "start": hours[0].start.isoformat(),
         "end": (hours[-1].start + HOUR).isoformat(),
     }
+
+
+def _stretches(
+    hours: Sequence[Hour], key: Callable[[Hour], object] = lambda _: None
+) -> list[list[Hour]]:
+    """Return the hours as runs in a row, a new one wherever `key` changes."""
+    runs: list[list[Hour]] = []
+    for hour in hours:
+        if (
+            runs
+            and hour.start - runs[-1][-1].start == HOUR
+            and key(hour) == key(runs[-1][-1])
+        ):
+            runs[-1].append(hour)
+        else:
+            runs.append([hour])
+    return runs
+
+
+def _flow(hour: Hour) -> str:
+    """Return whether the current is on the flood or the ebb."""
+    return "flood" if (hour.current or 0) > 0 else "ebb"
 
 
 def _against_current(hour: Hour) -> bool:

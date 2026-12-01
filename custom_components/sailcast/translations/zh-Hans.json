@@ -79,7 +79,11 @@
                 "gust": "阵风",
                 "wind_direction": "风向",
                 "temperature": "气温",
-                "water_temperature": "水温"
+                "water_temperature": "水温",
+                "lightning": "闪电距离"
+              },
+              "data_description": {
+                "lightning": "与最近一次雷击的距离，例如来自 Blitzortung，或 Tempest、Ecowitt 气象站。如果 10 英里（16 公里） 以内有雷击，直到雷击后 30 分钟，每个小时对任何船都评为“危险”。"
               }
             }
           }
@@ -497,6 +501,10 @@
       "title": "潮流站 {station} 无响应",
       "description": "{provider} 已有一天未返回潮流站 {station} 的预测。只要 SailCast 之前保存的预测仍覆盖本周，{spots} 就会继续使用这些预测。如果持续失败，请在 SailCast 的设置中编辑 {spots}，另选一个站点，或选择“无”。"
     },
+    "failing_marine": {
+      "title": "无法获取浪况预报",
+      "description": "Open-Meteo 已有半天未返回 {spots} 的浪况预报。在已有的浪况预报用完之前，SailCast 会继续使用它，并将浪高未知的小时评为“注意”或更差。Open-Meteo 通常会自行恢复。如果没有恢复，请检查 Home Assistant 能否访问 marine-api.open-meteo.com。"
+    },
     "budget_low": {
       "title": "Open-Meteo 免费调用次数即将用完",
       "description": "SailCast 今天已使用 Open-Meteo 每日 10,000 次免费调用中的 {calls} 次，因此现在改为每三小时更新一次预报（而不是每小时），风场图也暂停到明天。同一网络连接上的其他任何程序都共用此额度。计数在 UTC 时间 0:00 重新开始。"
@@ -507,7 +515,7 @@
     },
     "worldtides_key_rejected": {
       "title": "WorldTides 拒绝了 SailCast 的密钥",
-      "description": "WorldTides 的回复：“{error}”。请检查 SailCast 选项中的密钥（设置 → 设备与服务 → SailCast → 配置），并在 worldtides.info 查看您账户的额度。在此之前，{spots} 会继续使用 SailCast 已保存的潮汐预测，直到用完为止。"
+      "description": "WorldTides 的回复：“{error}”。请检查 SailCast 选项中的密钥（设置 → 设备与服务 → SailCast → 配置），并在 worldtides.info 查看您账户的额度。SailCast 每 6 小时会再次向 WorldTides 请求，您更改密钥后也会立即请求。在此之前，{spots} 会继续使用 SailCast 已保存的潮汐预测，直到用完为止。"
     }
   },
   "options": {

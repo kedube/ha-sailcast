@@ -138,6 +138,8 @@ SENSOR_CLASSES = {
     "wind_direction": SensorDeviceClass.WIND_DIRECTION,
     "temperature": SensorDeviceClass.TEMPERATURE,
     "water_temperature": SensorDeviceClass.TEMPERATURE,
+    # The distance to the latest lightning strike.
+    "lightning": SensorDeviceClass.DISTANCE,
 }
 
 
@@ -598,12 +600,14 @@ class SpotFlow(ProfileFlow):
             CONF_OFFSHORE: list(data[CONF_OFFSHORE]),
             CONF_EXPOSED: list(data[CONF_EXPOSED]),
         }
-        if fetch := data.get(CONF_FETCH):
+        # As many decimals as it's kept with, so a short fetch in miles
+        # isn't shown as 0 and dropped.
+        if (fetch := data.get(CONF_FETCH)) is not None:
             form[CONF_FETCH] = round(
                 DistanceConverter.convert(
                     fetch, UnitOfLength.KILOMETERS, self._distance_unit
                 ),
-                1,
+                3,
             )
         if notes := data.get(CONF_NOTES):
             form[CONF_NOTES] = notes
@@ -874,13 +878,16 @@ class SailorFlow(ProfileFlow):
         boats = [boat for boat in data[CONF_BOATS] if boat in existing]
         spots = {option["value"] for option in self._spot_options()}
         comfort = dict(data.get(CONF_COMFORT) or {})
+        # Shown exactly, so saving again doesn't change it: it's kept to a
+        # tenth of a degree Celsius, which is two decimals in Fahrenheit.
         if comfort.get(CONF_COLDEST) is not None:
             comfort[CONF_COLDEST] = round(
                 TemperatureConverter.convert(
                     comfort[CONF_COLDEST],
                     UnitOfTemperature.CELSIUS,
                     self._temperature_unit,
-                )
+                ),
+                2,
             )
         auto = data.get(CONF_AUTO_CALENDAR)
         form: dict[str, Any] = {

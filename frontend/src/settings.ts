@@ -5,7 +5,7 @@
  */
 import { html, nothing, type TemplateResult } from "lit";
 
-import { stretchesText, type Ctx } from "./context";
+import { autoAccess, canRemove, stretchesText, type Ctx } from "./context";
 import { localTime, WEEKDAYS } from "./format";
 import { icon } from "./glyphs";
 import { positionText, savedSourceText } from "./text";
@@ -255,6 +255,7 @@ export function settingsView(ctx: Ctx): TemplateResult {
   });
   const autos = config.sailors.map((sailor, index) => {
     const auto = sailor.auto_calendar;
+    const access = autoAccess(ctx, sailor);
     return html`<div class="auto-row">
       ${avatar(sailor.name, index, true)}
       <div>
@@ -268,13 +269,13 @@ export function settingsView(ctx: Ctx): TemplateResult {
         >
       </div>
       ${
-        admin
+        access
           ? html`<button
               type="button"
               class="btn btn-text"
               @click=${() => ctx.act.openAuto(sailor.id)}
             >
-              ${t(auto ? "auto.change" : "auto.set_up")}
+              ${t(access === "skipped" ? "auto.details" : auto ? "auto.change" : "auto.set_up")}
             </button>`
           : html`<span></span>`
       }
@@ -299,9 +300,18 @@ export function settingsView(ctx: Ctx): TemplateResult {
           >${plannedStatus(ctx, sail)}${sail.watch ? "" : ` · ${t("settings.warnings_off")}`}</span
         >
       </div>
-      <button type="button" class="btn btn-text" @click=${() => ctx.act.removePlanned(sail)}>
-        ${t(sail.can_delete ? "settings.take_out" : "planned.stop_tracking")}
-      </button>
+      ${
+        // The sail's own dialog asks before it goes, as from the week.
+        canRemove(ctx, sail)
+          ? html`<button
+              type="button"
+              class="btn btn-text"
+              @click=${() => ctx.act.openPlanned(sail)}
+            >
+              ${t(sail.can_delete ? "settings.take_out" : "planned.stop_tracking")}
+            </button>`
+          : html`<span></span>`
+      }
     </li>`;
   });
   return html`

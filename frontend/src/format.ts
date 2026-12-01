@@ -3,6 +3,7 @@ import type { HomeAssistant } from "./types";
 export const FEET_PER_METER = 3.28084;
 export const METERS_PER_NAUTICAL_MILE = 1852;
 export const KM_PER_MILE = 1.609344;
+const DAY = 86_400_000;
 
 /** The 16 compass points, as translation keys. */
 const COMPASS = [
@@ -227,19 +228,24 @@ export class Formatter {
     return this.clock(this.at(date, hour));
   }
 
-  /** The moment a local date reaches a clock time, in the spot's time zone. */
+  /**
+   * The moment a local date reaches a clock time, in the spot's time zone.
+   * A time the clocks skip, as they spring forward, comes out as the moment
+   * after the gap (2:00 reads 3:00); a time they pass twice, the first.
+   */
   at(date: string, hours: number): Date {
-    // Start from the UTC moment and correct by the zone's offset then.
-    const guess = new Date(`${date}T00:00:00Z`).getTime() + hours * 3_600_000;
-    let when = guess;
-    for (let step = 0; step < 2; step++) {
+    // The clock time as if it were UTC, and the zone's offsets a day either side.
+    const wall = Date.parse(`${date}T00:00:00Z`) + Math.round(hours * 60) * 60_000;
+    const clockAt = (when: number): number => {
       const local = localTime(new Date(when).toISOString(), this.zone);
-      const shown =
-        new Date(`${local.date}T00:00:00Z`).getTime() +
-        (local.hour + local.minute / 60) * 3_600_000;
-      when += guess - shown;
-    }
-    return new Date(when);
+      return Date.parse(`${local.date}T00:00:00Z`) + (local.hour * 60 + local.minute) * 60_000;
+    };
+    const before = clockAt(wall - DAY) - (wall - DAY);
+    const after = clockAt(wall + DAY) - (wall + DAY);
+    const found = [wall - before, wall - after]
+      .filter((when) => clockAt(when) === wall)
+      .sort((a, b) => a - b);
+    return new Date(found[0] ?? wall - before);
   }
 
   /** A weekday's name, short ("Sat") or long ("Saturday"), for a YYYY-MM-DD date. */

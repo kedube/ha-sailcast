@@ -68,15 +68,50 @@ async def test_offered_to_agents(
     assert "Never contradict or soften them" in prompt
     assert "It's Monday 2026-11-02 14:36." in prompt
     assert "Saturday 2026-11-07" in prompt
-    assert "Alex (intermediate; boats: Keelboat, Cruiser)" in prompt
-    assert "Sam (beginner; boats: Keelboat)" in prompt
-    assert "The person asking is Alex." in prompt
+    # Every sailor is named, but only the one asking has their skill and boats.
+    assert "Sailors: Alex, Sam." in prompt
+    assert (
+        "The person asking is Alex (intermediate; boats: Keelboat, Cruiser)." in prompt
+    )
+    assert "beginner" not in prompt
     assert "Spots: Harbor, Bay, River." in prompt
     assert "heights in m" in prompt
 
     # Someone who isn't a sailor is asked about by name.
     other = await llm.async_get_api(hass, DOMAIN, context("someone-else"))
     assert "The person asking" not in other.api_prompt
+    assert "Sailors: Alex, Sam." in other.api_prompt
+    assert "intermediate" not in other.api_prompt
+
+
+async def test_linked_sailor_comes_first(
+    hass: HomeAssistant,
+    loaded: MockConfigEntry,
+    hass_read_only_user: MockUser,
+) -> None:
+    """The sailor linked to the person asking beats the one picked in the panel.
+
+    The panel remembers whichever sailor was looked at last, such as a parent
+    looking at a beginner's week; the ratings follow the asker's own skill.
+    """
+    sam = loaded.subentries["sailor_sam"]
+    hass.config_entries.async_update_subentry(
+        loaded, sam, data=dict(sam.data) | {"user": hass_read_only_user.id}
+    )
+    await hass.async_block_till_done()
+    store = hass.data[DATA_STORE]
+    store.set_preferences(hass_read_only_user.id, {"sailor": "sailor_alex"})
+    api = await llm.async_get_api(hass, DOMAIN, context(hass_read_only_user.id))
+    assert "The person asking is Sam (beginner; boats: Keelboat)." in api.api_prompt
+    result = await call(hass, "sailcast_week", {}, hass_read_only_user.id)
+    forecast = result.data["forecast"]
+    assert isinstance(forecast, dict)
+    assert forecast["sailor"] == {"name": "Sam", "skill": "beginner", "wind_limit": 10}
+
+    # Someone with no sailor linked gets the one they picked in the panel.
+    store.set_preferences("someone-else", {"sailor": "sailor_sam"})
+    api = await llm.async_get_api(hass, DOMAIN, context("someone-else"))
+    assert "The person asking is Sam" in api.api_prompt
 
 
 async def test_week(

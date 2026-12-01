@@ -5,7 +5,7 @@
  */
 import { html, nothing, type TemplateResult } from "lit";
 
-import { allDay, canActFor, dayAndDate, hoursText } from "./context";
+import { allDay, canActFor, canRemove, dayAndDate, hoursText } from "./context";
 import {
   checked,
   define,
@@ -270,22 +270,25 @@ export class ScPlannedDialog extends ScDialog {
       <p class="hint">${plannedStatus(ctx, sail)}</p>
       <p class="hint">${explanation}</p>
       ${
-        !canActFor(ctx, sailor)
+        !(sailor ? canActFor(ctx, sailor) : ctx.admin)
           ? html`<p class="hint">${t("planned.not_yours", { sailor: sailor?.name ?? "" })}</p>`
-          : sail.can_delete
-            ? nothing
-            : html`<p class="hint">
-                ${t("planned.cannot_delete", { calendar: calendar?.via ?? sail.calendar })}
+          : !canRemove(ctx, sail)
+            ? html`<p class="hint">
+                ${t("planned.calendar_locked", { calendar: calendarLabel(calendar, sail.calendar) })}
               </p>`
+            : sail.can_delete
+              ? nothing
+              : html`<p class="hint">
+                  ${t("planned.cannot_delete", { calendar: calendar?.via ?? sail.calendar })}
+                </p>`
       }
     `;
   }
 
   protected footer(): TemplateResult {
     const { ctx, sail } = this;
-    const sailor = ctx.config.sailors.find((item) => item.id === sail.sailor);
     return html`${
-        canActFor(ctx, sailor)
+        canRemove(ctx, sail)
           ? html`<button
               type="button"
               class="btn btn-danger"
@@ -326,7 +329,11 @@ export class ScPlannedDialog extends ScDialog {
   }
 }
 
-/** Turn a sailor's automatic adding on or off, and set it up. */
+/**
+ * Turn a sailor's automatic adding on or off, and set it up. Only an
+ * administrator can change it; the sailor's own user sees it as it is and
+ * can put back days they took out.
+ */
 export class ScAutoDialog extends ScDialog {
   static override properties = {
     ...ScDialog.properties,
@@ -358,12 +365,19 @@ export class ScAutoDialog extends ScDialog {
     const on = this.on ?? Boolean(sailor.auto_calendar);
     const boat = ctx.config.boats.find((item) => item.id === sailor.boats[0]);
     const skipped = ctx.planned?.skipped[sailor.id] ?? [];
-    const calendars = ctx.config.calendars;
+    const readOnly = !ctx.admin;
+    // The calendars listed are the ones this user can change; the one in use stays shown.
+    const calendars =
+      auto.calendar && !ctx.config.calendars.some((item) => item.entity_id === auto.calendar)
+        ? [...ctx.config.calendars, { entity_id: auto.calendar } as CalendarInfo]
+        : ctx.config.calendars;
     return html`
+      ${readOnly ? html`<p class="hint">${t("auto.read_only")}</p>` : nothing}
       <label class="switch big">
         <input
           type="checkbox"
           name="on"
+          ?disabled=${readOnly}
           .checked=${on}
           @change=${(event: Event) => (this.on = (event.target as HTMLInputElement).checked)}
         />
@@ -374,14 +388,14 @@ export class ScAutoDialog extends ScDialog {
           calendars.length
             ? html`<label class="fld">
                 <span class="lbl">${t("add.calendar")}</span>
-                <select name="calendar">
+                <select name="calendar" ?disabled=${readOnly}>
                   ${calendars.map(
                     (item) =>
                       html`<option
                         value=${item.entity_id}
                         ?selected=${item.entity_id === auto.calendar}
                       >
-                        ${calendarLabel(item, item.entity_id)}
+                        ${calendarLabel(item.name ? item : undefined, item.entity_id)}
                       </option>`,
                   )}
                 </select>
@@ -398,6 +412,7 @@ export class ScAutoDialog extends ScDialog {
                     type="checkbox"
                     name="days"
                     value=${day}
+                    ?disabled=${readOnly}
                     ?checked=${auto.days.includes(day)}
                   /><span>${t(`weekday.${day}`)}</span></label
                 >`,
@@ -414,6 +429,7 @@ export class ScAutoDialog extends ScDialog {
                     type="radio"
                     name="min_score"
                     value=${score}
+                    ?disabled=${readOnly}
                     ?checked=${auto.min_score === score}
                   /><span class="opt-t"
                     ><b>${t(`auto.score_${score}`)}</b
@@ -425,7 +441,7 @@ export class ScAutoDialog extends ScDialog {
         </fieldset>
         <label class="fld">
           <span class="lbl">${t("auto.ahead")}</span>
-          <select name="ahead">
+          <select name="ahead" ?disabled=${readOnly}>
             ${AHEAD.map(
               (days) =>
                 html`<option value=${days} ?selected=${auto.ahead === days}>
@@ -445,6 +461,7 @@ export class ScAutoDialog extends ScDialog {
                     type="checkbox"
                     name="spots"
                     value=${spot.id}
+                    ?disabled=${readOnly}
                     ?checked=${auto.spots.includes(spot.id)}
                   /><span>${spot.name}</span></label
                 >`,
@@ -483,6 +500,16 @@ export class ScAutoDialog extends ScDialog {
   protected async submit(form: HTMLFormElement): Promise<string | void> {
     const { ctx } = this;
     const sailor = this.sailor;
+    const skipped = ctx.planned?.skipped[sailor.id] ?? [];
+    const kept = checked(form, "skipped");
+    if (!ctx.admin) {
+      // Only putting back days taken out, which needs no administrator.
+      if (kept.length !== skipped.length) {
+        await ctx.api.setSkipped(sailor.id, kept);
+        ctx.act.toast(this.t("auto.skipped_saved", { sailor: sailor.name }));
+      }
+      return;
+    }
     const on = ticked(form, "on");
     let auto: AutoCalendar | null = null;
     if (on) {
@@ -512,8 +539,6 @@ export class ScAutoDialog extends ScDialog {
         .map((key) => this.t(`error.${key}`))
         .join(" ");
     }
-    const skipped = ctx.planned?.skipped[sailor.id] ?? [];
-    const kept = checked(form, "skipped");
     if (kept.length !== skipped.length) await ctx.api.setSkipped(sailor.id, kept);
     ctx.act.toast(this.t(on ? "auto.saved_on" : "auto.saved_off", { sailor: name }));
   }

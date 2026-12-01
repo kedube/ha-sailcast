@@ -107,6 +107,30 @@ describe("Formatter", () => {
     expect(us.hourOf("2026-11-07", 6)).toBe("6 AM");
   });
 
+  it("labels the hours the clocks skip or repeat", () => {
+    // 2 AM doesn't exist the night the clocks spring forward: it's 3 AM.
+    expect(us.hourOf("2026-03-08", 2)).toBe("3 AM");
+    expect(us.hourOf("2026-03-08", 3)).toBe("3 AM");
+    // 1 AM comes twice the night they go back: the first, in daylight time.
+    expect(us.at("2026-11-01", 1).toISOString()).toBe("2026-11-01T08:00:00.000Z");
+    expect(us.hourOf("2026-11-01", 2)).toBe("2 AM");
+    // Chile springs forward at midnight, so the day starts at 1 AM, not the evening before.
+    const chile = new Formatter({
+      ...hass("metric", "24"),
+      config: { ...hass("metric").config, time_zone: "America/Santiago" },
+    });
+    expect(chile.at("2026-09-06", 0).toISOString()).toBe("2026-09-06T04:00:00.000Z");
+    expect(chile.hourOf("2026-09-06", 0)).toBe("01:00");
+    expect(chile.hourOf("2026-09-06", 12)).toBe("12:00");
+    // Lord Howe Island moves its clocks by half an hour.
+    const lordHowe = new Formatter({
+      ...hass("metric", "24"),
+      config: { ...hass("metric").config, time_zone: "Australia/Lord_Howe" },
+    });
+    expect(lordHowe.hourOf("2026-10-04", 2)).toBe("02:30");
+    expect(lordHowe.hourOf("2026-10-04", 14)).toBe("14:00");
+  });
+
   it("names days and dates", () => {
     expect(us.weekday("2026-11-07")).toBe("Sat");
     expect(us.weekday("2026-11-07", "long")).toBe("Saturday");

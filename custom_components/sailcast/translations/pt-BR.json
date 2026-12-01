@@ -79,7 +79,11 @@
                 "gust": "Rajadas",
                 "wind_direction": "Direção do vento",
                 "temperature": "Temperatura do ar",
-                "water_temperature": "Temperatura da água"
+                "water_temperature": "Temperatura da água",
+                "lightning": "Distância do raio"
+              },
+              "data_description": {
+                "lightning": "A distância até o raio mais recente, por exemplo do Blitzortung ou de uma estação Tempest ou Ecowitt. Um raio a menos de 10 milhas (16 km) torna todas as horas perigosas, para qualquer barco, até 30 minutos depois dele."
               }
             }
           }
@@ -497,6 +501,10 @@
       "title": "A estação de corrente {station} não está respondendo",
       "description": "{provider} não retorna previsões para a estação de corrente {station} há um dia. Enquanto ainda cobrirem a semana, as previsões que o SailCast salvou antes são usadas para {spots}. Se continuar falhando, edite {spots} nas configurações do SailCast e escolha outra estação, ou nenhuma."
     },
+    "failing_marine": {
+      "title": "As previsões de ondas não estão chegando",
+      "description": "O Open-Meteo não retorna previsões de ondas para {spots} há meio dia. O SailCast usa a previsão de ondas que já tem enquanto ela durar, e classifica as horas sem dados de ondas como “atenção” ou pior. O Open-Meteo costuma voltar sozinho. Se não voltar, verifique se o Home Assistant consegue acessar marine-api.open-meteo.com."
+    },
     "budget_low": {
       "title": "As chamadas gratuitas do Open-Meteo estão acabando",
       "description": "O SailCast já usou {calls} das 10.000 chamadas gratuitas do Open-Meteo hoje, então agora atualiza a previsão a cada três horas em vez de a cada hora, e o mapa de vento fica pausado até amanhã. Tudo o que usa a mesma conexão de internet compartilha essa cota. A contagem recomeça à meia-noite UTC."
@@ -507,7 +515,7 @@
     },
     "worldtides_key_rejected": {
       "title": "O WorldTides recusou a chave do SailCast",
-      "description": "O WorldTides respondeu: “{error}”. Verifique a chave nas opções do SailCast (Configurações → Dispositivos & serviços → SailCast → Configurar) e os créditos da sua conta em worldtides.info. Até lá, as previsões de maré que o SailCast salvou são usadas para {spots} enquanto durarem."
+      "description": "O WorldTides respondeu: “{error}”. Verifique a chave nas opções do SailCast (Configurações → Dispositivos & serviços → SailCast → Configurar) e os créditos da sua conta em worldtides.info. O SailCast consulta o WorldTides de novo a cada 6 horas, e imediatamente quando você muda a chave. Até lá, as previsões de maré que o SailCast salvou são usadas para {spots} enquanto durarem."
     }
   },
   "options": {

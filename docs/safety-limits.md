@@ -41,6 +41,8 @@ For an advanced sailor, gusty conditions mean at least caution instead.
 | Cruiser 25–35 ft | 3 (0.9) | 6 (1.8) | 10 (3.0) |
 | Large cruiser 35 ft+ | 4 (1.2) | 8 (2.4) | 12 (3.7) |
 
+Where the wave height isn't known, for example when the ocean model's data can't be had, or a lake's open water hasn't been measured, the hour is at best caution.
+
 ## Modifiers and minimums
 
 Each modifier makes the rating one level worse, but modifiers alone can't push it past not recommended.
@@ -59,20 +61,21 @@ Each modifier makes the rating one level worse, but modifiers alone can't push i
 | Visibility measured nearby below 0.25 nm | Cruisers | Dangerous, for the hour under way |
 | Thunderstorms forecast | All | Not recommended for dinghies and small keelboats, caution for cruisers |
 | Thunderstorms possible: CAPE of 1000 J/kg and a 40% chance of rain or more | Dinghy, small keelboat | At least caution |
+| Lightning within 10 miles (16.1 km), from a lightning sensor | All | Dangerous until 30 minutes after the last strike |
 
-The current rules use a wave period of at least 3 s. Forecast visibility never makes an hour dangerous on its own; a visibility measured at the spot's airport or buoy can, for the hour under way.
+The current rules use a wave period of at least 3 s. Forecast visibility never makes an hour dangerous on its own; a visibility measured nearby can, for the hour under way. A reading on the water, such as the buoy's, replaces the forecast's; the airport's can only lower it, since fog can lie on the water while the airport is clear.
 
 ## Official warnings
 
-The lowest rating while a warning is in effect, at every skill level.
+The lowest rating while a warning is in effect, at every skill level. A Special Marine Warning counts until 30 minutes after it ends, as after the last lightning.
 
 | Warning | Dinghy and beach cat | Small keelboat 16–25 ft | Cruiser 25–35 ft | Large cruiser 35 ft+ |
 | --- | --- | --- | --- | --- |
 | Small Craft Advisory; Brisk Wind Advisory; Lake Wind Advisory; Wind Advisory; Strong wind warning; MeteoAlarm yellow wind, yellow thunderstorm, yellow coastal event warning | Not recommended | Not recommended | Caution | Caution |
 | Dense Fog Advisory; Dense Smoke Advisory; Freezing Spray Advisory; Freezing Fog Advisory; MeteoAlarm yellow fog, orange fog, red fog warning | Not recommended | Not recommended | Caution | Caution |
 | Gale Warning; Hazardous Seas Warning; Heavy Freezing Spray Warning; High Wind Warning; Freezing spray warning; MeteoAlarm orange wind, orange coastal event warning | Dangerous | Dangerous | Dangerous | Not recommended |
-| Storm Warning; Hurricane Force Wind Warning; Tropical Storm Warning; Hurricane Warning; Storm Surge Warning; Special Marine Warning; Tsunami Warning; Extreme Wind Warning; Severe Thunderstorm Warning; Tornado Warning; Snow Squall Warning; Squall warning; Waterspout warning; MeteoAlarm red wind, orange thunderstorm, red thunderstorm, red coastal event warning | Dangerous | Dangerous | Dangerous | Dangerous |
-| Any watch for wind, storms, squalls, waves, spray, surge or tsunamis | Caution | Caution | Caution | Caution |
+| Storm Warning; Hurricane Force Wind Warning; Tropical Storm Warning; Hurricane Warning; Storm Surge Warning; Special Marine Warning; Tsunami Warning; Typhoon Warning; Extreme Wind Warning; Severe Thunderstorm Warning; Tornado Warning; Snow Squall Warning; Squall warning; Waterspout warning; MeteoAlarm red wind, orange thunderstorm, red thunderstorm, red coastal event warning | Dangerous | Dangerous | Dangerous | Dangerous |
+| Any watch for wind, storms, typhoons, squalls, waves, spray, surge or tsunamis | Caution | Caution | Caution | Caution |
 
 ## Where the numbers come from
 

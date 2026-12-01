@@ -8,6 +8,7 @@ import math
 import re
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock, patch
 from zoneinfo import ZoneInfo
 
 from homeassistant.core import HomeAssistant
@@ -401,3 +402,219 @@ def test_warning_sources() -> None:
     spot = SimpleNamespace(marine_zone="meteoalarm", latitude=53.18, longitude=5.38)
     assert alerts.key(spot) == "meteoalarm:53.1800,5.3800"
     assert alerts.pin("meteoalarm:53.1800,5.3800") == (53.18, 5.38)
+
+
+def meteoalarm_entry(
+    title: str,
+    *,
+    status: str = "Actual",
+    message: str = "Alert",
+    onset: str = "2026-11-03T10:00:00+00:00",
+    expires: str = "2026-11-04T10:00:00+00:00",
+    link: str = "https://feeds.meteoalarm.org/api/v1/warnings/feeds-x/made-up",
+) -> str:
+    """Return a made-up feed entry for Flushing's region."""
+    return (
+        "<entry><cap:geocode><valueName>EMMA_ID</valueName><value>NL801</value>"
+        "</cap:geocode><cap:areaDesc>Flushing</cap:areaDesc>"
+        "<cap:sent>2026-11-03T10:00:00+00:00</cap:sent>"
+        f"<cap:expires>{expires}</cap:expires><cap:onset>{onset}</cap:onset>"
+        f"<cap:message_type>{message}</cap:message_type>"
+        f"<cap:status>{status}</cap:status>"
+        f'<link type="application/cap+xml" href="{link}"/>'
+        f"<title>{title} issued for The Netherlands - Flushing</title></entry>"
+    )
+
+
+def test_meteoalarm_tests_and_cancellations() -> None:
+    """Tests, exercises and cancellations aren't warnings, as with the NWS."""
+    entries = [
+        meteoalarm_entry("Red Wind Warning", status="Test", link="https://x/1"),
+        meteoalarm_entry("Red Wind Warning", status="Exercise", link="https://x/2"),
+        meteoalarm_entry("Orange Wind Warning", message="Cancel", link="https://x/3"),
+        meteoalarm_entry("Yellow Wind Warning", message="Update", link="https://x/4"),
+    ]
+    found = meteoalarm.parse_feed(f"<feed>{''.join(entries)}</feed>")
+    assert [warning.event for warning in found] == ["Yellow wind warning"]
+    # An entry that doesn't say its status is kept.
+    unsaid = meteoalarm_entry("Red Wind Warning").replace(
+        "<cap:status>Actual</cap:status>", ""
+    )
+    assert len(meteoalarm.parse_feed(f"<feed>{unsaid}</feed>")) == 1
+
+
+def test_meteoalarm_two_warnings_in_one_message() -> None:
+    """A second warning under the same link isn't merged into the first."""
+    rain = meteoalarm_entry(
+        "Yellow Rain Warning",
+        onset="2026-11-03T06:00:00+00:00",
+        expires="2026-11-03T12:00:00+00:00",
+    )
+    wind = meteoalarm_entry(
+        "Orange Wind Warning",
+        onset="2026-11-03T12:00:00+00:00",
+        expires="2026-11-04T06:00:00+00:00",
+    )
+    found = meteoalarm.parse_feed(f"<feed>{rain}{wind}{wind}</feed>")
+    assert [warning.event for warning in found] == [
+        "Yellow rain warning",
+        "Orange wind warning",
+    ]
+    assert found[0].link == found[1].link
+    assert found[0].key != found[1].key
+    assert warning_group(found[1].event) is WarningGroup.GALE
+    # Each takes its own text from the message.
+    message = (
+        "<alert>"
+        + "".join(
+            "<info><language>en-GB</language>"
+            "<parameter><valueName>awareness_level</valueName>"
+            f"<value>{level}</value></parameter>"
+            "<parameter><valueName>awareness_type</valueName>"
+            f"<value>{kind}</value></parameter>"
+            f"<description>{text}</description></info>"
+            for level, kind, text in (
+                ("2; yellow; Moderate", "10; Rain", "Heavy rain."),
+                ("3; orange; Severe", "1; Wind", "Gales."),
+            )
+        )
+        + "</alert>"
+    )
+    assert meteoalarm.parse_details(message, "orange", "wind").text == "Gales."
+    assert meteoalarm.parse_details(message, "yellow", "rain").text == "Heavy rain."
+    assert meteoalarm.parse_details(message).text == "Heavy rain."
+
+
+def test_times_need_offsets_abroad() -> None:
+    """A time that doesn't say its offset from UTC is never read as local."""
+    naive = meteoalarm_entry(
+        "Red Wind Warning",
+        onset="2026-11-03T10:00:00",
+        link="https://x/naive",
+    )
+    kept = meteoalarm_entry("Yellow Fog Warning", link="https://x/kept")
+    found = meteoalarm.parse_feed(f"<feed>{naive}{kept}</feed>")
+    assert [warning.event for warning in found] == ["Yellow fog warning"]
+    area = fixture("eccc_area_m0000053")
+    area["properties"]["lastUpdated"] = "2026-11-03T13:54:34"
+    with pytest.raises(ProviderError, match="offset"):
+        eccc.parse_warnings(area, "m0000053", UTC)
+    with pytest.raises(ProviderError, match="offset"):
+        chs.parse_tides(
+            [{"eventDate": "2026-11-03T10:00:00", "value": 1.0}], [], "chs:abc"
+        )
+    pre = text_fixture("kartverket_bergen_pre.xml")
+    tab = text_fixture("kartverket_bergen_tab.xml").replace("+00:00", "")
+    with pytest.raises(ProviderError, match="offset"):
+        kartverket.parse_tides(tab, pre, "kartverket:0,0")
+    heights = fixture("rws_harlingen_heights")
+    heights["WaarnemingenLijst"][0]["MetingenLijst"][0]["Tijdstip"] = (
+        "2026-11-02T02:08:00.000"
+    )
+    with pytest.raises(ProviderError, match="offset"):
+        rws.parse_tides(heights, fixture("rws_harlingen_kinds"), "rws:x")
+
+
+def test_odd_answers_abroad() -> None:
+    """Answers in an unexpected shape are errors, not crashes."""
+    with pytest.raises(ProviderError):
+        eccc.parse_warnings(
+            {"properties": {"lastUpdated": "2026-11-03T13:54:34Z", "warnings": [1]}},
+            "m1",
+            UTC,
+        )
+    with pytest.raises(ProviderError):
+        eccc.parse_areas(
+            {
+                "features": [
+                    {
+                        "id": "m1",
+                        "properties": {
+                            "area": {"value": {"en": "A"}},
+                            "regularForecast": {"locations": ["odd"]},
+                        },
+                    }
+                ]
+            }
+        )
+    with pytest.raises(ProviderError):
+        chs.parse_stations(
+            [
+                {
+                    "id": "a",
+                    "officialName": "A",
+                    "latitude": 1,
+                    "longitude": 2,
+                    "timeSeries": ["odd"],
+                }
+            ]
+        )
+    catalogue = fixture("rws_catalogue")
+    catalogue["AquoMetadataLijst"][0]["Compartiment"] = "OW"
+    with pytest.raises(ProviderError):
+        rws.parse_stations(catalogue)
+    with pytest.raises(ProviderError):
+        rws.parse_tides({"Succesvol": True, "WaarnemingenLijst": ["odd"]}, {}, "x")
+    # A NaN height is missing, and left out.
+    found = chs.parse_tides(
+        chs_payload(BEGIN, [0.3, math.nan, 1.6, 0.5]), [], "chs:abc"
+    )
+    assert [event.height for event in found.events] == [0.3, 1.6, 0.5]
+
+
+async def test_ids_stay_in_their_path(hass: HomeAssistant) -> None:
+    """An ID put in an address can't reach another of the service's pages."""
+    session = async_get_clientsession(hass)
+    answers = AsyncMock(return_value=[])
+    with patch.object(chs, "fetch_json", answers):
+        await chs.async_get_tides(session, "../stations", BEGIN)
+    assert "/stations/..%2Fstations/data" in answers.call_args.args[1]
+    answers = AsyncMock(
+        return_value={"properties": {"lastUpdated": "2026-11-03T13:54:34Z"}}
+    )
+    with patch.object(eccc, "fetch_json", answers):
+        await eccc.async_get_warnings(session, "m1/../m2", UTC)
+    assert answers.call_args.args[1].endswith("/items/m1%2F..%2Fm2")
+
+
+async def test_region_outlines_have_a_size_limit(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """A file of outlines far bigger than MeteoAlarm's is refused."""
+    name = "MeteoAlarm_Geocodes_2026_07_31.json"
+    aioclient_mock.get(meteoalarm.GEOCODES_URL.format(name=name), text="x" * 5000)
+    session = async_get_clientsession(hass)
+    with (
+        patch.object(meteoalarm, "GEOCODES_BYTES", 1000),
+        pytest.raises(ProviderError, match="more than"),
+    ):
+        await meteoalarm.async_get_geocodes(session, name)
+    assert meteoalarm.GEOCODES_BYTES > 33 * 1024 * 1024
+
+
+async def test_nws_alerts_end_in_local_days(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """An NWS alert with no end runs to the end of the next day where SailCast is."""
+    payload = fixture("nws_alerts")
+    payload["features"][0]["properties"]["ends"] = None
+    aioclient_mock.get(f"{nws.API}/alerts/active", json=payload)
+    zone = ZoneInfo("America/Los_Angeles")
+    fetched = await alerts.async_fetch(
+        async_get_clientsession(hass), {"PZZ745"}, zone, {}, {}
+    )
+    (alert,) = fetched.alerts
+    # It starts at 1 PM on the 3rd, after its message expires at 4 AM.
+    assert alert.end == datetime(2026, 11, 5, tzinfo=zone)
+
+
+async def test_worldtides_empty_answer(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """An empty answer is an error that doesn't show the key."""
+    aioclient_mock.get(worldtides.API, text="")
+    with pytest.raises(ProviderError) as caught:
+        await worldtides.async_get_tides(
+            async_get_clientsession(hass), WORLDTIDES_KEY, *SOLENT_POINT, BEGIN
+        )
+    assert WORLDTIDES_KEY not in str(caught.value)

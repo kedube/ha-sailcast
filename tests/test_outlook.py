@@ -63,6 +63,8 @@ def conditions() -> SpotConditions:
                 wind_direction=270.0,
                 temperature=18.0,
                 visibility=20_000.0,
+                # Waves that aren't known rate at best caution.
+                wave_height=0.3,
             )
         )
     return SpotConditions(spot=SPOT, hours=tuple(hours), days=(DAY,))
@@ -152,8 +154,9 @@ def test_a_window_in_each_stretch() -> None:
     found = outlook(split, conditions(), BOATS)
     lit, unlit = found.boats
     assert spans(lit) == [(at(9), at(11)), (at(15), at(19))]
-    # Without lights, the evening stretch ends at sunset.
-    assert spans(unlit) == [(at(9), at(11)), (at(15), DAY.sunset)]
+    # Without lights, the evening stretch ends at sunset, leaving less than
+    # the two hours a window needs.
+    assert spans(unlit) == [(at(9), at(11))]
     assert [item.available for item in lit.hours] == [
         hour in (9, 10, 15, 16, 17, 18) for hour in range(24)
     ]
@@ -182,7 +185,8 @@ def test_hours_set_for_a_date_come_first() -> None:
     split = {DAY.date: (Hours("06:00:00", "08:00:00"), Hours("13:00:00", "16:00:00"))}
     lit, unlit = outlook(usual, conditions(), BOATS, split).boats
     assert spans(lit) == [(at(6), at(8)), (at(13), at(16))]
-    assert spans(unlit) == [(DAY.sunrise, at(8)), (at(13), at(16))]
+    # Without lights, sunrise to 8 is less than the two hours a window needs.
+    assert spans(unlit) == [(at(13), at(16))]
     # A change for another date leaves this one alone.
     lit, unlit = outlook(usual, conditions(), BOATS, {date(2026, 11, 8): None}).boats
     assert spans(unlit) == [(at(9), at(12))]
@@ -224,6 +228,7 @@ def test_no_windows_in_the_arctic_dark() -> None:
             wind_direction=270.0,
             temperature=4.0,
             visibility=20_000.0,
+            wave_height=0.3,
         )
         for index in range(24)
     )

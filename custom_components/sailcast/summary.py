@@ -52,8 +52,14 @@ class Summary:
 
 
 def summarize(hours: Sequence[Hour]) -> Summary | None:
-    """Return a summary of the hours, or None if there are none."""
+    """Return a summary of the hours, or None if there are none.
+
+    Every hour has a wind direction, since the timeline leaves out hours
+    without one, so their average is known whenever there are hours.
+    """
     if not hours:
+        return None
+    if (direction := mean_direction([hour.wind_direction for hour in hours])) is None:
         return None
     winds = [hour.wind for hour in hours]
     third = max(1, len(hours) // 3)
@@ -69,7 +75,7 @@ def summarize(hours: Sequence[Hour]) -> Summary | None:
         wind_low=min(winds),
         wind_high=max(winds),
         gust=max(hour.gust for hour in hours),
-        direction=mean_direction([hour.wind_direction for hour in hours]),
+        direction=direction,
         trend=trend,
         waves=_range([hour.wave_height for hour in hours]),
         temperature=_range([hour.temperature for hour in hours]),

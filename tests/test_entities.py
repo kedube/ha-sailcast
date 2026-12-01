@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -14,7 +14,7 @@ from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from custom_components.sailcast.const import DOMAIN
 from custom_components.sailcast.providers import nws, open_meteo, openfreemap
 
-from .conftest import mock_sources, set_up
+from .conftest import RECORDED, mock_sources, set_up
 
 
 def nws_alert(event: str, start: str, end: str) -> dict[str, object]:
@@ -203,6 +203,34 @@ async def test_warning_starts_and_ends_on_time(
         await hass.async_block_till_done()
         state = hass.states.get("binary_sensor.harbor_marine_warning")
         assert state.state == expected, minute
+
+
+async def test_window_ends_on_time(
+    hass: HomeAssistant, loaded: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Good to sail turns off as a window ends at sunset, not on the next hour.
+
+    The next window moves on then too. Sam's window at the river today ends
+    at sunset, a few minutes before the hour.
+    """
+    outlook = loaded.runtime_data.results.data.outlook("sailor_sam", "spot_river")
+    window, after = [
+        window
+        for day in outlook.default.days
+        for window in day.windows
+        if window.end > RECORDED
+    ][:2]
+    assert window.end.minute
+    for time, good, next_window in (
+        (window.end - timedelta(minutes=1), "on", window.start),
+        (window.end + timedelta(seconds=1), "off", after.start),
+    ):
+        freezer.move_to(time)
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+        assert hass.states.get("binary_sensor.sam_river_good_to_sail").state == good
+        state = hass.states.get("sensor.sam_next_sailing_window")
+        assert state.state == next_window.isoformat()
 
 
 async def test_next_tide_moves_on_as_it_passes(

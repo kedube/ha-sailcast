@@ -75,13 +75,18 @@ FETCH_RANGE: Final = (0.05, 100.0)
 MAX_NOTES_LENGTH: Final = 500
 
 # The readings a spot can take from your own sensors.
-SENSOR_FIELDS: Final = (
+READING_FIELDS: Final = (
     "wind",
     "gust",
     "wind_direction",
     "temperature",
     "water_temperature",
 )
+# A lightning sensor's distance to the latest strike. It isn't a reading:
+# a strike close by makes the next half hour dangerous (see lightning.py).
+LIGHTNING: Final = "lightning"
+# Every sensor a spot can take.
+SENSOR_FIELDS: Final = (*READING_FIELDS, LIGHTNING)
 
 # Boat lengths, in meters.
 MIN_LENGTH = 1.0
@@ -146,9 +151,10 @@ class Spot:
     The current station includes its depth bin, as in "PCT0056_1". The
     sources' names are kept when they're chosen, by source, and so are the
     buoy's and airport's positions, for the forecast there. `sensors` maps
-    readings such as "wind" to your own sensors. `fetch`, the open water
-    upwind in km, is set by hand only to override the shoreline. `notes` are
-    the sailors' local knowledge, which only the AI reads.
+    readings such as "wind", and "lightning", to your own sensors. `fetch`,
+    the open water upwind in km, is set by hand only to override the
+    shoreline. `notes` are the sailors' local knowledge, which only the AI
+    reads.
     """
 
     id: str
@@ -176,6 +182,11 @@ class Spot:
     def open_water(self) -> bool:
         """Return whether the ocean wave model applies here."""
         return self.water_type in (WaterType.OPEN_COAST, WaterType.BAY)
+
+    @property
+    def reading_sensors(self) -> dict[str, str]:
+        """Return your sensors that give readings: all but the lightning sensor."""
+        return {key: value for key, value in self.sensors.items() if key != LIGHTNING}
 
     @classmethod
     def from_subentry(cls, subentry: ConfigSubentry) -> Spot:

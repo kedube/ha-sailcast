@@ -35,6 +35,7 @@ It adds a SailCast page to the sidebar, with a week calendar, a day view, an ani
 ## What's in it
 
 - **Forecasts for the water:** wind, gusts and waves anywhere, with the wind from three weather models. Official warnings in the US, Canada and Europe. Tides in the US, Canada, the Netherlands and Norway, and anywhere with a WorldTides key. Currents in the US.
+- **Lightning:** with a lightning sensor such as Blitzortung's, a Tempest's or an Ecowitt station's, a strike within 10 miles makes every hour dangerous until 30 minutes after it.
 - **Local corrections:** readings from buoys, airports and your own sensors nudge the next few hours, with a buoy's wind scaled from its anemometer to the 10 m forecasts use, and waves on rivers and lakes are worked out from the open water measured on the map.
 - **A sidebar panel:** the week as a calendar, each day hour by hour, an animated wind map, and the settings.
 - **Your own calendar:** sailing windows go into it one at a time or automatically, and SailCast warns you when a planned sail's forecast gets worse.
@@ -93,9 +94,9 @@ The wind comes as a grid of at most 15 × 15 points: about 2 km apart up close, 
 
 ## Readings and waves
 
-When a buoy, an airport or your own sensor has a fresh reading, SailCast compares it with the forecast for the same place and moves the spot's next few hours by the difference, fading out over six hours. The week view shows what's read now, with who read it and how long ago. A visibility measured nearby can make the hour under way dangerous; a forecast one never does.
+When a buoy, an airport or your own sensor has a fresh reading, SailCast compares it with the forecast for the same place and moves the spot's next few hours by the difference, fading out over six hours. The week view shows what's read now, with who read it and how long ago. A visibility measured nearby can make the hour under way dangerous; a forecast one never does. An airport's visibility, often read inland, can only lower the forecast's, so it never clears fog forecast on the water.
 
-When you add a spot, SailCast measures how far open water reaches each way from the pin, on OpenStreetMap's map. Rivers and lakes get waves worked out from the wind and that open water upwind. On open water, ocean model waves from a direction the spot is sheltered from are reduced. If the pin is on land, a buoy, airport, sensor or tide station stops reporting, or WorldTides' key is missing or refused, SailCast says so under **Settings → Repairs**.
+When you add a spot, SailCast measures how far open water reaches each way from the pin, on OpenStreetMap's map. Rivers and lakes get waves worked out from the wind and that open water upwind. On open water, ocean model waves from a direction the spot is sheltered from are reduced. While a spot's waves aren't known, such as on a river before its open water is measured or while the wave forecast can't be had, its hours are rated caution at best. If the pin is on land, a buoy, airport, sensor or tide station stops reporting, or WorldTides' key is missing or refused, SailCast says so under **Settings → Repairs**.
 
 ## Outside the US
 
@@ -113,7 +114,7 @@ The forecast, waves and airport reports work anywhere. Tides and official warnin
 - **WorldTides** has tides almost anywhere, from a tide gauge near the pin or its global model. It needs your own key from [worldtides.info](https://www.worldtides.info): add it under **Settings → Devices & services → SailCast → Configure**. New accounts get 100 credits for a month, then a key costs $3.99 a year for 1,000 credits. A spot uses about 3 credits every five days.
 - **The ocean model's tide** is there for any spot with nothing better, as a rough curve without highs and lows. Near the coast its times can be an hour or more off, so it's never picked for you, and SailCast doesn't use it for times or advice.
 - **MeteoAlarm** warnings follow the regions within a few kilometers of the pin, so a lake shared by regions gets each one's warnings. Their outlines come from the file MeteoAlarm publishes for those who pass its warnings on. It isn't openly licensed, so SailCast doesn't include it: Home Assistant downloads it (about 33 MB) the first time a spot in Europe needs it, keeps a 1 MB copy, and looks for a newer one each month.
-- **Canada's marine warnings** don't say when they end, so SailCast counts one from when it's issued to the end of the next day, or until it's lifted.
+- **Canada's marine warnings** don't say when they end, so SailCast counts one from when it's issued to the end of the next day, or until it's lifted. US warnings issued until further notice are counted the same way.
 - **The UK's strong wind and gale warnings** for coastal waters have no open feed, so UK spots get the Met Office's warnings for land and coast through MeteoAlarm, and SailCast's own wind limits.
 
 Times show in Home Assistant's time zone, so a spot in another time zone shows its hours in yours.
@@ -123,7 +124,7 @@ Times show in Home Assistant's time zone, so a spot in another time zone shows i
 To keep the time free, put sailing windows into a calendar of your own: any Home Assistant calendar that accepts new events, such as Local Calendar, Google Calendar or CalDAV.
 
 - **One at a time.** Select a window in the week or day view, then **Add to calendar**. SailCast adds the event as you, so the calendar's own permissions apply. Select the window again to take it out.
-- **Automatically.** Turn on automatic adding for a sailor, in Settings or from the week view. SailCast then adds that sailor's best window each chosen day, at most one a day, and keeps it in step with the forecast: it moves the event when the window shifts by 30 minutes or more and takes it out if the window goes away. From 6 PM the evening before, it leaves the event alone. A day you take an automatic event out of isn't added again.
+- **Automatically.** Turn on automatic adding for a sailor, in Settings or from the week view. SailCast then adds that sailor's best window each chosen day, at most one a day, and keeps it in step with the forecast: it moves the event when the window shifts by 30 minutes or more or the sailor's default boat changes, and takes it out if the window goes away or the day is no longer chosen. A day without a forecast yet is left as it is. From 6 PM the evening before, it leaves the event alone. A day you take an automatic event out of isn't added again until you or an administrator puts it back, under the automatic adding's details.
 
 SailCast watches every window it added. If one's forecast gets worse, it posts a notification and fires a `sailcast_planned_sail_changed` event, which an automation can turn into a phone notification. Calendars that can't change events, such as CalDAV, keep what was added; SailCast only warns.
 
@@ -167,7 +168,7 @@ Each spot has **Notes for the AI**, in the panel's spot dialog and the spot's se
 
 SailCast also gives Assist tools to read its forecast, so you can ask "When's the best time to sail this weekend?" or "Is Saturday afternoon good for the keelboat at the harbor?". To turn them on, open your AI provider under **Settings → Devices & services**, change the settings of its conversation agent, and under **AI tools** select **SailCast**.
 
-Answers are for the person asking: the sailor linked to their Home Assistant user, or the one they picked in the panel. Ask about another sailor by name. The tools only read the forecast; they can't change settings or calendars. A question sends your AI provider what it needs to answer: the forecast for that sailor, and the names of the sailors, boats and spots.
+Answers are for the person asking: the sailor linked to their Home Assistant user, or, for someone with no sailor linked, the one they picked in the panel. Ask about another sailor by name. The tools only read the forecast; they can't change settings or calendars. A question sends your AI provider what it needs to answer: the forecast for that sailor, the names of the sailors and spots, and the skill and boats of the sailor asking.
 
 ## Languages
 
@@ -213,14 +214,15 @@ Add `boat` to rate one of the sailor's other boats. An unknown spot, sailor or b
 | Buoy readings | Every 20 minutes |
 | Airport reports | Every 30 minutes |
 | Your own sensors | Whenever the ratings are worked out, and live in the panel |
+| Your lightning sensor | At each strike within 10 miles, and 30 minutes after it |
 | The wind map's grids | When you open or move the map, kept for 3 hours |
 
 Ratings, scores and windows are worked out again whenever new data comes in, and at the start of every hour.
 
 ## Troubleshooting
 
-- **Settings → Repairs** lists what SailCast found wrong, and how to fix it: a pin on land, a buoy, airport, sensor or station that stopped reporting, Open-Meteo's free calls running low, and a missing or refused WorldTides key.
-- **Diagnostics** show each source's status and last error, and the Open-Meteo calls used today. Download them from SailCast's menu under **Settings → Devices & services → SailCast**. They leave out where your spots are, every name, station and warning zone, your sensors and calendars, and your API key, so you can attach them to an issue.
+- **Settings → Repairs** lists what SailCast found wrong, and how to fix it: a pin on land, a buoy, airport, sensor or station that stopped reporting, Open-Meteo's wave forecast failing for half a day, Open-Meteo's free calls running low, and a missing or refused WorldTides key. The times these count from survive restarts, and turning SailCast off clears them.
+- **Diagnostics** show each source's status and last error, the Open-Meteo calls used today, and each spot's last lightning strike, when and how far away. Download them from SailCast's menu under **Settings → Devices & services → SailCast**. They leave out where your spots are, every name, station and warning zone, your sensors and calendars, and your API key, so you can attach them to an issue.
 - **Debug logging** records what SailCast fetches and when. Turn it on from the same menu, try again, then turn it off to download the log.
 
 [Open an issue](https://github.com/kedube/ha-sailcast/issues) with the diagnostics and what you expected to see.
@@ -235,7 +237,7 @@ Ratings, scores and windows are worked out again whenever new data comes in, and
 
 ## Remove SailCast
 
-1. Go to **Settings → Devices & services → SailCast**, open its menu, and select **Delete**. That removes its entities, calendars and panel, and what it saved: panel preferences, planned sails, measured shorelines, tide predictions, warning regions and AI briefings.
+1. Go to **Settings → Devices & services → SailCast**, open its menu, and select **Delete**. That removes its entities, calendars and panel, and what it saved: panel preferences, planned sails, measured shorelines, tide predictions, warning regions, AI briefings, and the warnings, call count and source times it keeps through restarts.
 2. To remove its program files too, uninstall SailCast in **Settings → Marketplace**, then restart Home Assistant.
 
 Events SailCast added to your own calendars stay there, and automations made from its blueprints stop working. Delete them yourself if you don't want them.

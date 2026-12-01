@@ -28,8 +28,8 @@ After the spot, SailCast suggests the nearest sources for its pin. Pick **None**
 | Current station | For the rule on wind against the current. Pick one only if it's close to where you sail. |
 | Official warnings | Where official warnings, such as a Small Craft Advisory, come from. On a lake with no marine zone, pick the National Weather Service's alerts at the pin. |
 | Buoy | Readings of wind, waves and water temperature from a buoy or coastal station. A fresh reading nudges the next few hours. |
-| Airport | Hourly reports of wind, visibility and air temperature. If there's a choice, pick one near the water. |
-| Your own sensors | Wind speed, gusts, wind direction, air temperature and water temperature from your own weather station or a boat's instruments. They come first, ahead of the buoy and airport, and SailCast takes them to be at the spot. A reading can raise the forecast wind, gusts and waves any amount but lower them by at most a quarter, so a broken or sheltered sensor can't hide a strong wind. |
+| Airport | Hourly reports of wind, visibility and air temperature. If there's a choice, pick one near the water. Its visibility can only lower the forecast's. |
+| Your own sensors | Wind speed, gusts, wind direction, air temperature and water temperature from your own weather station or a boat's instruments, and a **lightning distance** sensor such as Blitzortung's, a Tempest's or an Ecowitt station's: a strike within 10 miles (16 km) makes every hour dangerous for every boat until 30 minutes after it. The lightning sensor measures from its own location, which for Blitzortung is Home Assistant's home unless you set it otherwise. They come first, ahead of the buoy and airport, and SailCast takes them to be at the spot. A reading can raise the forecast wind, gusts and waves any amount but lower them by at most a quarter, so a broken or sheltered sensor can't hide a strong wind. |
 
 ## Boats
 
@@ -70,7 +70,7 @@ What the sailor enjoys. These change scores, never a safety rating.
 
 ### Automatic calendar
 
-Adds the sailor's best window each chosen day to a calendar, at most one event a day, and keeps it in step with the forecast until 6 PM the evening before. [Your own calendar](../README.md#your-own-calendar) explains how it works.
+Adds the sailor's best window each chosen day to a calendar, at most one event a day, and keeps it in step with the forecast until 6 PM the evening before. Events on days that are no longer chosen are taken out until then. Only an administrator can change these settings; the sailor's own user can open the details to put back days they took out. [Your own calendar](../README.md#your-own-calendar) explains how it works.
 
 | Setting | What it does |
 | --- | --- |

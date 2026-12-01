@@ -79,7 +79,11 @@
                 "gust": "Rafales",
                 "wind_direction": "Direction du vent",
                 "temperature": "Température de l'air",
-                "water_temperature": "Température de l'eau"
+                "water_temperature": "Température de l'eau",
+                "lightning": "Distance de la foudre"
+              },
+              "data_description": {
+                "lightning": "La distance jusqu'au dernier impact de foudre, fournie par exemple par Blitzortung ou une station Tempest ou Ecowitt. Un impact à moins de 10 miles (16 km) rend chaque heure dangereuse, pour tous les bateaux, jusqu'à 30 minutes après l'impact."
               }
             }
           }
@@ -497,6 +501,10 @@
       "title": "La station de courant {station} ne répond pas",
       "description": "{provider} ne renvoie plus de prévisions pour la station de courant {station} depuis une journée. Pour {spots}, SailCast utilise les prévisions enregistrées plus tôt, tant qu'elles couvrent encore la semaine. Si l'échec persiste, modifiez {spots} dans les paramètres de SailCast et choisissez une autre station, ou aucune."
     },
+    "failing_marine": {
+      "title": "Les prévisions de vagues n'arrivent plus",
+      "description": "Open-Meteo ne renvoie plus de prévisions de vagues pour {spots} depuis une demi-journée. SailCast utilise la prévision de vagues dont il dispose déjà, tant qu'elle dure, et classe en « Prudence » ou pire les heures dont la hauteur des vagues est inconnue. En général, Open-Meteo se rétablit de lui-même. Sinon, vérifiez que Home Assistant a accès à marine-api.open-meteo.com."
+    },
     "budget_low": {
       "title": "Les appels gratuits à Open-Meteo s'épuisent",
       "description": "SailCast a utilisé aujourd'hui {calls} des 10 000 appels gratuits d'Open-Meteo : il met donc désormais la prévision à jour toutes les trois heures au lieu de toutes les heures, et la carte du vent est en pause jusqu'à demain. Tout autre appareil ou service sur la même connexion Internet partage ce quota. Le compteur repart de zéro à minuit UTC."
@@ -507,7 +515,7 @@
     },
     "worldtides_key_rejected": {
       "title": "WorldTides a refusé la clé de SailCast",
-      "description": "Réponse de WorldTides : « {error} ». Vérifiez la clé dans les options de SailCast (Paramètres → Appareils et services → SailCast → Configurer) et les crédits de votre compte sur worldtides.info. En attendant, SailCast utilise pour {spots} les prévisions de marée déjà enregistrées, tant qu'elles durent."
+      "description": "Réponse de WorldTides : « {error} ». Vérifiez la clé dans les options de SailCast (Paramètres → Appareils et services → SailCast → Configurer) et les crédits de votre compte sur worldtides.info. SailCast interroge à nouveau WorldTides toutes les 6 heures, et immédiatement quand vous modifiez la clé. En attendant, il utilise pour {spots} les prévisions de marée déjà enregistrées, tant qu'elles durent."
     }
   },
   "options": {

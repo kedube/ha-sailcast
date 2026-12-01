@@ -5,15 +5,18 @@ spread every six, tide and current predictions once a day (kept on disk), and
 NWS warnings every five minutes. Buoys are read every 20 minutes and airports
 every 30, with an hourly forecast where they are. Whenever one of them
 changes, and at the top of each hour, the results are worked out again in a
-worker thread, with your own sensors' latest readings.
+worker thread, with your own sensors' latest readings. So they are after a
+lightning strike close to a spot, and when its half hour is over (see
+lightning.py).
 """
 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field, fields
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
+from functools import partial
 import logging
 from typing import Any, Final
 
@@ -29,7 +32,9 @@ from homeassistant.util.hass_dict import HassKey
 from . import alerts as alert_sources, tides as tide_sources
 from .briefing import DATA_BRIEFINGS, Briefings
 from .const import CONF_WORLDTIDES_KEY, DOMAIN
-from .nowcast import AIRPORT, BUOY, SENSORS, Observation
+from .lightning import Strikes
+from .limits import warning_until
+from .nowcast import AIRPORT, BUOY, SENSORS, Observation, Strike
 from .outlook import Results, SpotConditions, compute
 from .planner import Planner
 from .profiles import DayHours, Profiles, Spot
@@ -47,7 +52,7 @@ from .providers import (
     worldtides,
 )
 from .providers.noaa_coops import CurrentEvent, Currents
-from .regions import DATA_REGIONS, Regions
+from .regions import DATA_REGIONS, FIRST_RETRY, RETRY_AFTER, Regions
 from .shoreline import DATA_SHORELINES, Shoreline, Shorelines
 from .storage import SailCastStore
 from .timeline import Alert, build, daylight, localize
@@ -78,20 +83,32 @@ SLOW_DOWN_AT: Final = 8000
 
 STORAGE_VERSION: Final = 1
 STORAGE_KEY: Final = f"{DOMAIN}.predictions"
+SAVED_KEY: Final = f"{DOMAIN}.sources"
+# Changes to what's saved are written this long after the last one, in seconds.
+SAVE_DELAY: Final = 30.0
+# A refused WorldTides key is tried again this long after it was refused.
+KEY_RETRY: Final = timedelta(hours=6)
+# A newer reading moves on when a source was last heard from in steps this
+# long, so the times aren't written to disk with every reading.
+HEARD_STEP: Final = timedelta(hours=1)
 
-DATA_BUDGET: HassKey[Budget] = HassKey(f"{DOMAIN}_budget")
+DATA_SAVED: HassKey[Saved] = HassKey(f"{DOMAIN}_saved")
 
 
 @dataclass
 class Budget:
     """Open-Meteo calls counted so far today (UTC).
 
-    It's kept while Home Assistant runs, so reloading the entry after a
-    settings change doesn't start the count again.
+    It's saved, so reloading the entry after a settings change or restarting
+    Home Assistant doesn't start the count again. `on_change` is told of
+    each call counted.
     """
 
     day: date | None = None
     calls: float = 0.0
+    on_change: Callable[[], None] | None = field(
+        default=None, repr=False, compare=False
+    )
 
     def add(self, calls: float) -> None:
         """Count calls, starting again each day."""
@@ -99,11 +116,153 @@ class Budget:
         if today != self.day:
             self.day, self.calls = today, 0.0
         self.calls += calls
+        if self.on_change:
+            self.on_change()
 
     @property
     def today(self) -> float:
         """Return the calls counted today."""
         return self.calls if self.day == dt_util.utcnow().date() else 0.0
+
+
+class Saved:
+    """What SailCast keeps about its sources through reloads and restarts.
+
+    The Open-Meteo calls counted today; when each buoy, airport and sensor
+    was last heard from, or first watched (`heard`); since when sources have
+    failed, by source and then by key (`failing`); the last warnings,
+    each with the source that gave it, so a warning stays while its source
+    is down even after a restart; and each spot's latest close lightning
+    strike, for the half hour it counts. One is shared by every SailCast
+    entry.
+    """
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Set up what's saved; call async_load before using it."""
+        self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, SAVED_KEY)
+        self._loaded = False
+        self.budget = Budget(on_change=self.async_changed)
+        self.heard: dict[str, datetime] = {}
+        # The newest reading of each source while SailCast runs; `heard` is
+        # saved only when it moves on an hour, so this keeps the exact time.
+        self._latest: dict[str, datetime] = {}
+        self.failing: dict[str, dict[str, datetime]] = {}
+        self.warnings: tuple[tuple[str, Alert], ...] = ()
+        self.strikes = Strikes(on_change=self.async_changed)
+
+    async def async_load(self) -> None:
+        """Read what was saved, the first time only."""
+        if self._loaded:
+            return
+        self._loaded = True
+        stored = await self._store.async_load()
+        if not stored:
+            return
+        try:
+            budget = stored.get("budget") or {}
+            day = date.fromisoformat(budget["day"]) if budget else None
+            calls = float(budget["calls"]) if budget else 0.0
+            heard = {
+                key: _aware(datetime.fromisoformat(when))
+                for key, when in stored.get("heard", {}).items()
+            }
+            failing = {
+                source: {
+                    key: _aware(datetime.fromisoformat(when))
+                    for key, when in since.items()
+                }
+                for source, since in stored.get("failing", {}).items()
+            }
+            warnings = tuple(
+                (item["source"], _alert(item)) for item in stored.get("warnings", ())
+            )
+            strikes = {
+                spot: Strike(
+                    float(item["distance"]),
+                    _aware(datetime.fromisoformat(item["time"])),
+                )
+                for spot, item in stored.get("strikes", {}).items()
+            }
+        except AttributeError, KeyError, TypeError, ValueError:
+            LOGGER.warning("Ignoring unreadable saved source times and warnings")
+            return
+        if day is not None and day == dt_util.utcnow().date():
+            self.budget.day, self.budget.calls = day, calls
+        self.heard, self.failing, self.warnings = heard, failing, warnings
+        self.strikes.by_spot = strikes
+
+    @callback
+    def heard_from(self, key: str, when: datetime | None, now: datetime) -> datetime:
+        """Note a source's newest reading, and return when it was last heard from.
+
+        A source never heard from counts from when it was first watched. The
+        time saved moves on an hour at a time, to save seldom, but the exact
+        newest reading is kept while SailCast runs, so a source that goes
+        quiet counts from its last reading.
+        """
+        if when is not None and (
+            (latest := self._latest.get(key)) is None or when > latest
+        ):
+            self._latest[key] = when
+        kept = self.heard.get(key)
+        if kept is None or (when is not None and when - kept >= HEARD_STEP):
+            kept = self.heard[key] = when or now
+            self.async_changed()
+        latest = self._latest.get(key)
+        return max(kept, latest) if latest else kept
+
+    @callback
+    def keep_heard(self, keys: set[str]) -> None:
+        """Forget when sources no longer used were heard from."""
+        for key in self._latest.keys() - keys:
+            del self._latest[key]
+        if gone := self.heard.keys() - keys:
+            for key in gone:
+                del self.heard[key]
+            self.async_changed()
+
+    @callback
+    def async_changed(self) -> None:
+        """Save soon."""
+        self._store.async_delay_save(self._data, SAVE_DELAY)
+
+    async def async_remove(self) -> None:
+        """Delete the file and forget all but today's calls, when SailCast is deleted.
+
+        The calls counted today stay, since Open-Meteo still counts them.
+        """
+        self.heard.clear()
+        for since in self.failing.values():
+            since.clear()
+        self.warnings = ()
+        self.strikes.by_spot.clear()
+        await self._store.async_remove()
+
+    def _data(self) -> dict[str, Any]:
+        budget = self.budget
+        return {
+            "budget": {"day": budget.day.isoformat(), "calls": budget.calls}
+            if budget.day
+            else None,
+            "heard": {key: when.isoformat() for key, when in self.heard.items()},
+            "failing": {
+                source: {key: when.isoformat() for key, when in since.items()}
+                for source, since in self.failing.items()
+                if since
+            },
+            "warnings": [
+                {"source": source} | _alert_data(alert)
+                for source, alert in self.warnings
+            ],
+            "strikes": self.strikes.as_data(dt_util.utcnow()),
+        }
+
+
+def get_saved(hass: HomeAssistant) -> Saved:
+    """Return what SailCast keeps about its sources, making it the first time."""
+    if (saved := hass.data.get(DATA_SAVED)) is None:
+        saved = hass.data[DATA_SAVED] = Saved(hass)
+    return saved
 
 
 class SourceCoordinator[DataT](DataUpdateCoordinator[DataT]):
@@ -129,6 +288,7 @@ class SourceCoordinator[DataT](DataUpdateCoordinator[DataT]):
         self.entry = entry
         self.profiles = profiles
         self.session = async_get_clientsession(hass)
+        self.saved = get_saved(hass)
 
 
 class ForecastCoordinator(SourceCoordinator[dict[str, open_meteo.Forecast]]):
@@ -170,7 +330,11 @@ class ForecastCoordinator(SourceCoordinator[dict[str, open_meteo.Forecast]]):
 
 
 class MarineCoordinator(SourceCoordinator[dict[str, open_meteo.Marine]]):
-    """Waves and water temperature for the spots on open water."""
+    """Waves and water temperature for the spots on open water.
+
+    `failing` says since when the request has failed, under "marine", for
+    a repair issue; it's saved, so a reload doesn't start it again.
+    """
 
     def __init__(
         self,
@@ -182,19 +346,29 @@ class MarineCoordinator(SourceCoordinator[dict[str, open_meteo.Marine]]):
         """Set up marine data."""
         super().__init__(hass, entry, profiles, "marine", MARINE_INTERVAL)
         self.budget = budget
+        self.failing = self.saved.failing.setdefault("marine", {})
 
     async def _async_update_data(self) -> dict[str, open_meteo.Marine]:
         spots = [spot for spot in self.profiles.spots.values() if spot.open_water]
         if not spots:
+            self._recovered()
             return {}
         try:
             marine = await open_meteo.async_get_marine(
                 self.session, [(spot.latitude, spot.longitude) for spot in spots]
             )
         except ProviderError as err:
+            if "marine" not in self.failing:
+                self.failing["marine"] = dt_util.utcnow()
+                self.saved.async_changed()
             raise UpdateFailed(f"Couldn't get marine data: {err}") from err
         self.budget.add(open_meteo.marine_calls(len(spots)))
+        self._recovered()
         return {spot.id: data for spot, data in zip(spots, marine, strict=True)}
+
+    def _recovered(self) -> None:
+        if self.failing.pop("marine", None):
+            self.saved.async_changed()
 
 
 @dataclass(frozen=True, slots=True)
@@ -274,9 +448,10 @@ class ObservationCoordinator(SourceCoordinator[Observed]):
     """Readings from every spot's buoy and airport, and the forecast where they are.
 
     Each kind is fetched on its own schedule. `failing` says since when a
-    station's readings couldn't be fetched, for repair issues, and `started`
-    is when this began trying. A buoy's wind and gusts are scaled to 10 m from
-    its anemometer's height, which is looked up once.
+    station's readings couldn't be fetched, for diagnostics; the repair
+    issues go by when each was last heard from, which `Saved` keeps. A
+    buoy's wind and gusts are scaled to 10 m from its anemometer's height,
+    which is looked up once.
     """
 
     def __init__(
@@ -289,7 +464,6 @@ class ObservationCoordinator(SourceCoordinator[Observed]):
         """Set up the readings."""
         super().__init__(hass, entry, profiles, "readings", OBSERVATION_INTERVAL)
         self.budget = budget
-        self.started = dt_util.utcnow()
         self.failing: dict[str, datetime] = {}
         self._fetched: dict[str, datetime] = {}
         # Each buoy's anemometer height above the water, None if NDBC doesn't say.
@@ -426,8 +600,9 @@ class PredictionCoordinator(SourceCoordinator[Predictions]):
     a day, for ten days; WorldTides costs credits, so its two weeks are kept
     for days. Predictions from an earlier day are used while they still
     cover the coming week. `failing` says since when a source has failed, by
-    "tide:<key>" or "current:<id>", and `key_problem` why WorldTides can't
-    be asked: "missing", or the error it gave for the key.
+    "tide:<key>" or "current:<id>", and is saved, so a reload doesn't start
+    it again. `key_problem` says why WorldTides can't be asked: "missing",
+    or the error it gave for the key, which is tried again after a while.
     """
 
     def __init__(
@@ -443,8 +618,9 @@ class PredictionCoordinator(SourceCoordinator[Predictions]):
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self._fetched: dict[str, datetime] = {}
         self._loaded = False
-        self.failing: dict[str, datetime] = {}
+        self.failing = self.saved.failing.setdefault("predictions", {})
         self.key_problem: str | None = None
+        self._refused: datetime | None = None
 
     async def _async_update_data(self) -> Predictions:
         if not self._loaded:
@@ -464,45 +640,77 @@ class PredictionCoordinator(SourceCoordinator[Predictions]):
             f"current:{station}" for station in current_stations
         }
         self._fetched = {k: v for k, v in self._fetched.items() if k in wanted}
-        self.failing = {k: v for k, v in self.failing.items() if k in wanted}
+        before = dict(self.failing)
+        for key in self.failing.keys() - wanted:
+            del self.failing[key]
         if not any(
             tide_sources.provider(key) == tide_sources.WORLDTIDES for key in tide_keys
         ):
-            self.key_problem = None
-        failures = []
-        for key in sorted(tide_keys):
-            if not tide_sources.stale(
-                tides.get(key), self._fetched.get(f"tide:{key}"), now
-            ):
-                continue
-            try:
-                tides[key] = await self._async_fetch_tides(key, begin)
-            except ProviderError as err:
-                failures.append(str(err))
-                self.failing.setdefault(f"tide:{key}", now)
-                continue
-            self._fetched[f"tide:{key}"] = now
-            self.failing.pop(f"tide:{key}", None)
-        for station in sorted(current_stations):
-            fetched = self._fetched.get(f"current:{station}")
-            if fetched and fetched.date() == now.date():
-                continue
-            try:
-                currents[station] = await noaa_coops.async_get_currents(
-                    self.session, station, begin.date()
-                )
-            except ProviderError as err:
-                failures.append(str(err))
-                self.failing.setdefault(f"current:{station}", now)
-                continue
-            self._fetched[f"current:{station}"] = now
-            self.failing.pop(f"current:{station}", None)
+            self.key_problem = self._refused = None
+        due: list[tuple[str, Callable[[], Awaitable[Tides | Currents]]]] = [
+            (f"tide:{key}", partial(self._async_fetch_tides, key, begin))
+            for key in sorted(tide_keys)
+            if tide_sources.stale(tides.get(key), self._fetched.get(f"tide:{key}"), now)
+        ]
+        due += [
+            (
+                f"current:{station}",
+                partial(
+                    noaa_coops.async_get_currents, self.session, station, begin.date()
+                ),
+            )
+            for station in sorted(current_stations)
+            if not (
+                (fetched := self._fetched.get(f"current:{station}"))
+                and fetched.date() == now.date()
+            )
+        ]
+        failures: list[str] = []
+        for name, fetch in due:
+            found = await self._async_get(name, fetch, now)
+            key = name.partition(":")[2]
+            if isinstance(found, str):
+                failures.append(found)
+            elif isinstance(found, Tides):
+                tides[key] = found
+            else:
+                currents[key] = found
+        if self.failing != before:
+            self.saved.async_changed()
         predictions = Predictions(tides, currents)
         if predictions != self.data:
             await self._store.async_save(_to_store(predictions, self._fetched))
         if failures and len(failures) == len(tide_keys) + len(current_stations):
             raise UpdateFailed(f"Couldn't get predictions: {failures[0]}")
         return predictions
+
+    async def _async_get[T](
+        self, name: str, fetch: Callable[[], Awaitable[T]], now: datetime
+    ) -> T | str:
+        """Fetch one source's predictions, or return why it failed.
+
+        Whatever goes wrong with one source, the others are still asked. A
+        WorldTides key problem has a repair issue of its own, so it doesn't
+        count as the source failing.
+        """
+        try:
+            found = await fetch()
+        except Exception as err:
+            if not isinstance(err, ProviderError):
+                LOGGER.warning("Unexpected error getting %s: %r", name, err)
+            kind, _, key = name.partition(":")
+            if (
+                kind == "tide"
+                and self.key_problem
+                and tide_sources.provider(key) == tide_sources.WORLDTIDES
+            ):
+                self.failing.pop(name, None)
+            else:
+                self.failing.setdefault(name, now)
+            return str(err) or type(err).__name__
+        self._fetched[name] = now
+        self.failing.pop(name, None)
+        return found
 
     async def _async_fetch_tides(self, key: str, begin: datetime) -> Tides:
         """Fetch one source's tides, minding WorldTides' key and the budget."""
@@ -512,17 +720,17 @@ class PredictionCoordinator(SourceCoordinator[Predictions]):
             if not api_key:
                 self.key_problem = "missing"
                 raise tide_sources.MissingKeyError("No WorldTides key is set")
-            if self.key_problem:
-                # Asking again with a refused key wouldn't help.
+            if self._refused and dt_util.utcnow() - self._refused < KEY_RETRY:
+                # Asking again at once with a refused key wouldn't help.
                 raise ProviderError(f"WorldTides refused the key: {self.key_problem}")
             try:
                 found = await tide_sources.async_fetch(
                     self.session, key, begin, worldtides_key=api_key
                 )
             except worldtides.KeyRejectedError as err:
-                self.key_problem = str(err)
+                self.key_problem, self._refused = str(err), dt_util.utcnow()
                 raise
-            self.key_problem = None
+            self.key_problem = self._refused = None
             return found
         if name == tide_sources.MODEL:
             self.budget.add(open_meteo.sea_level_calls(1))
@@ -536,7 +744,7 @@ class PredictionCoordinator(SourceCoordinator[Predictions]):
             return
         try:
             predictions, self._fetched = _from_store(stored)
-        except KeyError, TypeError, ValueError:
+        except AttributeError, KeyError, TypeError, ValueError:
             LOGGER.warning("Ignoring unreadable saved tide predictions")
             return
         self.data = predictions
@@ -554,8 +762,12 @@ class AlertCoordinator(SourceCoordinator[tuple[Alert, ...]]):
     NWS zones are fetched in one request, and each pin, Canadian area or
     European country in one of its own. When one source fails, the warnings
     it last gave stay until they end, so a failure never makes a warning
-    disappear. `places` holds the MeteoAlarm regions near each pin, and
-    `details` each MeteoAlarm warning's text, read once.
+    disappear, even across a restart: the warnings are saved with the source
+    that gave each, a MeteoAlarm country or "" for the others. A warning
+    that counts for a while after it ends, as a Special Marine Warning does
+    for 30 minutes, stays that long though its source no longer lists it. `places`
+    holds the MeteoAlarm regions near each pin, and `details` each MeteoAlarm
+    warning's text by country, read once.
     """
 
     def __init__(
@@ -564,9 +776,15 @@ class AlertCoordinator(SourceCoordinator[tuple[Alert, ...]]):
         """Set up warnings."""
         super().__init__(hass, entry, profiles, "warnings", ALERT_INTERVAL)
         self.places: dict[str, meteoalarm.Place] = {}
-        self.details: dict[str, meteoalarm.Details] = {}
+        self.details: dict[str, dict[str, meteoalarm.Details]] = {}
+        self._sources: dict[Alert, str] = {}
+        self._restored = False
         self._placing: asyncio.Task[None] | None = None
         self._waited_out = False
+        # When MeteoAlarm's regions last failed with a warning in the log,
+        # and how long until the next; that follows the download's back-off.
+        self._regions_warned: datetime | None = None
+        self._regions_gap = FIRST_RETRY
 
     async def _async_update_data(self) -> tuple[Alert, ...]:
         keys = {
@@ -576,6 +794,18 @@ class AlertCoordinator(SourceCoordinator[tuple[Alert, ...]]):
         }
         if not keys:
             return ()
+        now = dt_util.utcnow()
+        if not self._restored and (
+            saved := {
+                alert: source
+                for source, alert in self.saved.warnings
+                if warning_until(alert.event, alert.end) > now
+                and any(alert_sources.applies(alert, key) for key in keys)
+            }
+        ):
+            # The warnings saved before a reload or restart, until they end.
+            self._sources, self.data = saved, tuple(saved)
+        self._restored = True
         if new := sorted(
             key
             for key in keys
@@ -583,28 +813,75 @@ class AlertCoordinator(SourceCoordinator[tuple[Alert, ...]]):
             and key not in self.places
         ):
             await self._async_wait_for_places(new)
-        fetched = await alert_sources.async_fetch(
-            self.session,
-            keys,
-            dt_util.get_default_time_zone(),
-            self.places,
-            self.details,
-        )
-        if len(fetched.failed) == len(keys):
-            message = next(iter(fetched.failed.values()))
+        found, failed = await self._async_fetch(keys)
+        if len(failed) == len(keys):
+            message = next(text for why in failed.values() for text in why.values())
             raise UpdateFailed(f"Couldn't get warnings: {message}")
-        # A pin can ask several countries, so while one fails, the others'
-        # warnings still come in; those aren't kept a second time.
-        now = dt_util.utcnow()
-        fresh = set(fetched.alerts)
-        kept = [
-            alert
-            for alert in self.data or ()
-            if alert.end > now
-            and alert not in fresh
-            and any(alert_sources.applies(alert, key) for key in fetched.failed)
-        ]
-        return tuple(fetched.alerts + kept)
+        # A warning that comes in again, perhaps changed, replaces the one
+        # kept; one its own source answered without is gone, unless it has
+        # ended and still counts for a while after. A key whose MeteoAlarm
+        # regions couldn't be read fails under "", for all its countries.
+        fresh = {_identity(alert) for _, alert in found}
+        kept = []
+        for alert in self.data or ():
+            if (
+                warning_until(alert.event, alert.end) <= now
+                or _identity(alert) in fresh
+            ):
+                continue
+            source = self._sources.get(alert)
+            if alert.end <= now or any(
+                alert_sources.applies(alert, key)
+                and (source is None or source in sources or "" in sources)
+                for key, sources in failed.items()
+            ):
+                kept.append((source or "", alert))
+        found += kept
+        self._sources = {alert: source for source, alert in found}
+        if tuple(found) != self.saved.warnings:
+            self.saved.warnings = tuple(found)
+            self.saved.async_changed()
+        return tuple(alert for _, alert in found)
+
+    async def _async_fetch(
+        self, keys: set[str]
+    ) -> tuple[list[tuple[str, Alert]], dict[str, dict[str, str]]]:
+        """Return each source's warnings, and why each failing key's sources failed.
+
+        Each MeteoAlarm country is asked on its own, so every warning is
+        known by the source that gave it. Failures are by key, then source.
+        """
+        zone = dt_util.get_default_time_zone()
+        groups: dict[str, list[str]] = {}
+        for key in sorted(keys):
+            place = self.places.get(key)
+            if alert_sources.provider(key) != alert_sources.METEOALARM or not (
+                place and place.countries
+            ):
+                groups.setdefault("", []).append(key)
+                continue
+            for country in place.countries:
+                groups.setdefault(country, []).append(key)
+        for country in self.details.keys() - groups.keys():
+            del self.details[country]
+        found: list[tuple[str, Alert]] = []
+        failed: dict[str, dict[str, str]] = {}
+        for source, group in sorted(groups.items()):
+            places = (
+                {
+                    key: meteoalarm.Place(self.places[key].regions, (source,))
+                    for key in group
+                }
+                if source
+                else self.places
+            )
+            fetched = await alert_sources.async_fetch(
+                self.session, group, zone, places, self.details.setdefault(source, {})
+            )
+            found += [(source, alert) for alert in fetched.alerts]
+            for key, message in fetched.failed.items():
+                failed.setdefault(key, {})[source] = message
+        return found, failed
 
     async def _async_wait_for_places(self, keys: list[str]) -> None:
         """Find new pins' MeteoAlarm regions, waiting a few seconds at most.
@@ -625,24 +902,80 @@ class AlertCoordinator(SourceCoordinator[tuple[Alert, ...]]):
             self._waited_out = True
 
     async def _async_place(self, keys: list[str]) -> None:
-        """Find each pin's MeteoAlarm regions, then update if nothing waited."""
+        """Find each pin's MeteoAlarm regions, then update if nothing waited.
+
+        While the regions can't be downloaded, the warning in the log comes
+        once each time the download is tried again, not with every update.
+        """
         regions = self.hass.data.setdefault(DATA_REGIONS, Regions(self.hass))
         for key in keys:
             try:
                 self.places[key] = await regions.async_place(*alert_sources.pin(key))
             except ProviderError as err:
-                LOGGER.warning("Couldn't get MeteoAlarm's regions: %s", err)
+                now = dt_util.utcnow()
+                warned = self._regions_warned
+                if warned is None or now - warned >= self._regions_gap:
+                    LOGGER.warning("Couldn't get MeteoAlarm's regions: %s", err)
+                    if warned is not None:
+                        self._regions_gap = min(self._regions_gap * 2, RETRY_AFTER)
+                    self._regions_warned = now
+                else:
+                    LOGGER.debug("Couldn't get MeteoAlarm's regions: %s", err)
+            else:
+                self._regions_warned, self._regions_gap = None, FIRST_RETRY
         if self._waited_out:
             self._waited_out = False
             await self.async_request_refresh()
 
 
+def _identity(alert: Alert) -> tuple[str, str, datetime]:
+    """Return what makes a warning the same one when it's sent again, changed."""
+    return alert.zone, alert.event, alert.start
+
+
+def _alert_data(alert: Alert) -> dict[str, Any]:
+    """Return a warning as JSON-ready data."""
+    return {
+        item.name: value.isoformat() if isinstance(value, datetime) else value
+        for item in fields(Alert)
+        if (value := getattr(alert, item.name)) is not None
+    }
+
+
+def _alert(data: dict[str, Any]) -> Alert:
+    """Read a saved warning."""
+
+    def when(key: str) -> datetime | None:
+        value = data.get(key)
+        return None if value is None else _aware(datetime.fromisoformat(value))
+
+    def words(key: str) -> str | None:
+        value = data.get(key)
+        return None if value is None else str(value)
+
+    start, end = when("start"), when("end")
+    if start is None or end is None:
+        raise ValueError("A saved warning has no start or end")
+    return Alert(
+        event=str(data["event"]),
+        zone=str(data["zone"]),
+        start=start,
+        end=end,
+        headline=words("headline"),
+        issued=when("issued"),
+        issuer=words("issuer"),
+        details=words("details"),
+    )
+
+
 class ResultsCoordinator(DataUpdateCoordinator[Results]):
     """Ratings, scores and windows, worked out again when a source changes.
 
-    The hours sailors set for single dates come from the store. Until the
-    first results are worked out there are none, and the entities are
-    unavailable.
+    The hours sailors set for single dates come from the store, and each
+    spot's lightning strike from `strikes`. Until the first results are
+    worked out there are none, and the entities are unavailable. A refresh
+    asked for while the results are being worked out comes once they're
+    done, so a change that came in meanwhile isn't lost.
     """
 
     def __init__(
@@ -652,6 +985,8 @@ class ResultsCoordinator(DataUpdateCoordinator[Results]):
         profiles: Profiles,
         sources: Sources,
         store: SailCastStore,
+        *,
+        strikes: Strikes,
     ) -> None:
         """Set up the results."""
         super().__init__(
@@ -667,9 +1002,13 @@ class ResultsCoordinator(DataUpdateCoordinator[Results]):
         self.profiles = profiles
         self.sources = sources
         self.store = store
+        self.strikes = strikes
         self.data = Results()
         # Calendar text in Home Assistant's language, read again each time.
         self.wording: Wording | None = None
+        # Whether the results are being worked out, and asked for again.
+        self._working = False
+        self._again = False
 
     @callback
     def async_follow_sources(self) -> list[CALLBACK_TYPE]:
@@ -690,38 +1029,75 @@ class ResultsCoordinator(DataUpdateCoordinator[Results]):
         """Move "now" on to the next hour."""
         self._async_source_changed()
 
+    @callback
+    def async_refresh_soon(self) -> None:
+        """Work the results out again soon, such as after a lightning strike."""
+        self._async_source_changed()
+
+    async def async_request_refresh(self) -> None:
+        """Refresh soon, or once the results being worked out are done."""
+        if self._working:
+            self._again = True
+            return
+        await super().async_request_refresh()
+
     async def _async_update_data(self) -> Results:
+        self._working = True
+        try:
+            return await self._async_work_out()
+        finally:
+            self._working = False
+            if self._again:
+                self._again = False
+                self._async_source_changed()
+
+    async def _async_work_out(self) -> Results:
+        """Read the sensors, strikes and set hours, then work the results out.
+
+        The work moves to a worker thread once they're read.
+        """
         self.wording = await Wording.async_load(self.hass)
         zone = dt_util.get_default_time_zone()
         now = dt_util.utcnow()
-        today = now.astimezone(zone).date()
         # Sensors are read here, in the event loop, before the work moves to
         # a worker thread.
+        spots = self.profiles.spots.values()
         sensors = {
-            spot.id: ha_entity.read(self.hass, spot.sensors)
-            for spot in self.profiles.spots.values()
-            if spot.sensors
+            spot.id: ha_entity.read(self.hass, spot.reading_sensors)
+            for spot in spots
+            if spot.reading_sensors
+        }
+        strikes = {
+            spot.id: strike
+            for spot in spots
+            if (strike := self.strikes.get(spot.id, now)) is not None
         }
         hours = {sailor: self.store.hours(sailor) for sailor in self.profiles.sailors}
         return await self.hass.async_add_executor_job(
-            self._compute, today, zone, now, sensors, hours
+            self._compute, zone, now, sensors, strikes, hours
         )
 
     def _compute(
         self,
-        today: date,
         zone: tzinfo,
         now: datetime,
         sensors: dict[str, Readings],
+        strikes: dict[str, Strike],
         hours: dict[str, dict[date, DayHours | None]],
     ) -> Results:
         """Build each spot's timeline and every outlook, in a worker thread."""
+        today = now.astimezone(zone).date()
         conditions = {
             spot.id: spot_conditions
             for spot in self.profiles.spots.values()
             if (
                 spot_conditions := self.sources.conditions(
-                    spot, today, zone, now, sensors.get(spot.id)
+                    spot,
+                    today,
+                    zone,
+                    now,
+                    sensors=sensors.get(spot.id),
+                    strike=strikes.get(spot.id),
                 )
             )
         }
@@ -762,7 +1138,7 @@ class Sources:
         """Return a spot's sources of readings: its sensors, buoy and airport."""
         observed = self.observations.data or Observed()
         found = []
-        if spot.sensors:
+        if spot.reading_sensors:
             found.append(Observation(SENSORS, None, sensors or Readings()))
         for kind, station in ((BUOY, spot.buoy), (AIRPORT, spot.airport)):
             key = f"{kind}:{station}"
@@ -784,9 +1160,14 @@ class Sources:
         today: date,
         zone: tzinfo,
         now: datetime,
+        *,
         sensors: Readings | None = None,
+        strike: Strike | None = None,
     ) -> SpotConditions | None:
-        """Return a spot's timeline for the coming week, if it has a forecast."""
+        """Return a spot's timeline for the coming week, if it has a forecast.
+
+        `strike` is the spot's latest close lightning strike, while it counts.
+        """
         forecast = (self.forecast.data or {}).get(spot.id)
         if forecast is None:
             return None
@@ -825,6 +1206,7 @@ class Sources:
             open_water=spot.open_water,
             exposed=spot.exposed or (measured.exposed if measured else None),
             fetch=_fetch(spot, measured),
+            strike=strike,
         )
         return SpotConditions(
             spot=spot,
@@ -863,6 +1245,7 @@ class SailCastData:
     results: ResultsCoordinator
     planner: Planner
     briefings: Briefings
+    saved: Saved
 
     @classmethod
     def create(
@@ -872,8 +1255,12 @@ class SailCastData:
         profiles: Profiles,
         store: SailCastStore,
     ) -> SailCastData:
-        """Create the coordinators and planner for an entry."""
-        budget = hass.data.setdefault(DATA_BUDGET, Budget())
+        """Create the coordinators and planner for an entry.
+
+        What's saved about the sources is read first, with `Saved.async_load`.
+        """
+        saved = get_saved(hass)
+        budget = saved.budget
         sources = Sources(
             forecast=ForecastCoordinator(hass, entry, profiles, budget),
             marine=MarineCoordinator(hass, entry, profiles, budget),
@@ -883,7 +1270,9 @@ class SailCastData:
             observations=ObservationCoordinator(hass, entry, profiles, budget),
             shorelines=hass.data.setdefault(DATA_SHORELINES, Shorelines(hass)),
         )
-        results = ResultsCoordinator(hass, entry, profiles, sources, store)
+        results = ResultsCoordinator(
+            hass, entry, profiles, sources, store, strikes=saved.strikes
+        )
         return cls(
             profiles=profiles,
             budget=budget,
@@ -891,6 +1280,7 @@ class SailCastData:
             results=results,
             planner=Planner(hass, store, profiles, results),
             briefings=hass.data.setdefault(DATA_BRIEFINGS, Briefings(hass)),
+            saved=saved,
         )
 
 

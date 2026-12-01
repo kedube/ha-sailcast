@@ -94,3 +94,43 @@ def test_model_waves_stand_without_knowing_the_shelter(
     )
     assert rows[0]["wave_height"] == 2.0
     assert rows[0]["wave_source"] == WaveSource.MODEL
+
+
+def test_estimates_follow_a_nudged_wind_down_a_quarter_at_most() -> None:
+    """Waves from a wind a reading lowered stay within a quarter of the forecast's."""
+    # A broken sensor took 20 kt down to 15: the waves would drop by about 30%.
+    lake = [row(wind=15.0, wind_direction=90.0)]
+    fetches = {90.0: 20.0, 270.0: 2.0}
+    shelter(
+        lake,
+        open_water=False,
+        exposed=None,
+        fetch=fetches.__getitem__,
+        forecast_wind=[(20.0, 270.0)],
+    )
+    forecast_height = wind_waves(20, 2.0)[0]
+    nudged_height = wind_waves(15, 20.0)[0]
+    # The nudged wind's waves, when they're bigger, stand.
+    assert lake[0]["wave_height"] == pytest.approx(
+        max(nudged_height, 0.75 * forecast_height)
+    )
+    calm = [row(wind=15.0)]
+    shelter(
+        calm,
+        open_water=False,
+        exposed=None,
+        fetch=lambda _: 20.0,
+        forecast_wind=[(20.0, 270.0)],
+    )
+    assert wind_waves(15, 20)[0] < 0.75 * wind_waves(20, 20)[0]
+    assert calm[0]["wave_height"] == pytest.approx(0.75 * wind_waves(20, 20)[0])
+    # From a sheltered direction on open water, the same holds.
+    swell = [row(wind=15.0, wave_height=0.2, wave_period=9.0, wave_direction=0.0)]
+    shelter(
+        swell,
+        open_water=True,
+        exposed=("w",),
+        fetch=lambda _: 20.0,
+        forecast_wind=[(20.0, 270.0)],
+    )
+    assert swell[0]["wave_height"] == pytest.approx(0.75 * wind_waves(20, 20)[0])

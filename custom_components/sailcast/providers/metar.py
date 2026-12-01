@@ -1,8 +1,10 @@
 """Airport weather reports (METAR) from aviationweather.gov.
 
-Airports are found in a box around a spot. One request gets every airport's
-latest report, with wind in knots and visibility in statute miles, which can
-be written as "10+" for ten miles or more.
+Airports are found in a box around a spot, split in two where it crosses
+the antimeridian. One request gets every airport's latest report, with wind
+in knots and visibility in statute miles, which can be written as "10+" for
+ten miles or more. aviationweather.gov answers a search that finds nothing
+with no content, which is no airports or reports, not a failure.
 """
 
 from __future__ import annotations
@@ -36,20 +38,36 @@ async def async_airports_near(
     session: aiohttp.ClientSession, latitude: float, longitude: float, km: float
 ) -> list[Airport]:
     """Return the airports with weather reports within a box around a point."""
+    airports: dict[str, Airport] = {}
+    for box in boxes(latitude, longitude, km):
+        payload = await fetch_json(
+            session, STATIONINFO_URL, {"bbox": box, "format": "json"}
+        )
+        for airport in parse_airports(payload):
+            airports.setdefault(airport.id, airport)
+    return list(airports.values())
+
+
+def boxes(latitude: float, longitude: float, km: float) -> list[str]:
+    """Return the box reaching a distance around a point, for aviationweather.gov.
+
+    Each is "south,west,north,east". A box across the antimeridian is split
+    into one each side of it.
+    """
     lat_span = km / 111.195
     lon_span = km / (111.195 * max(0.01, math.cos(math.radians(latitude))))
-    payload = await fetch_json(
-        session,
-        STATIONINFO_URL,
-        {
-            "bbox": (
-                f"{latitude - lat_span:.4f},{longitude - lon_span:.4f},"
-                f"{latitude + lat_span:.4f},{longitude + lon_span:.4f}"
-            ),
-            "format": "json",
-        },
-    )
-    return parse_airports(payload)
+    south, north = max(-90.0, latitude - lat_span), min(90.0, latitude + lat_span)
+    longitude = (longitude + 180) % 360 - 180
+    west, east = longitude - lon_span, longitude + lon_span
+    if lon_span >= 180:
+        spans = [(-180.0, 180.0)]
+    elif west < -180:
+        spans = [(west + 360, 180.0), (-180.0, east)]
+    elif east > 180:
+        spans = [(west, 180.0), (-180.0, east - 360)]
+    else:
+        spans = [(west, east)]
+    return [f"{south:.4f},{w:.4f},{north:.4f},{e:.4f}" for w, e in spans]
 
 
 async def async_get_reports(
@@ -63,14 +81,21 @@ async def async_get_reports(
 
 
 def parse_airports(payload: Any) -> list[Airport]:
-    """Read stations in a box, keeping the airports that send reports."""
+    """Read stations in a box, keeping the airports that send reports.
+
+    An empty answer is no stations.
+    """
+    if payload is None:
+        return []
     if not isinstance(payload, list):
         raise ProviderError("aviationweather.gov sent no list of stations")
     airports = []
     for station in payload:
-        if not isinstance(station, dict) or "METAR" not in (
-            station.get("siteType") or ()
+        if not isinstance(station, dict) or not isinstance(
+            types := station.get("siteType"), list
         ):
+            continue
+        if "METAR" not in types:
             continue
         try:
             airports.append(
@@ -87,7 +112,12 @@ def parse_airports(payload: Any) -> list[Airport]:
 
 
 def parse_reports(payload: Any) -> dict[str, Readings]:
-    """Read reports, keeping each airport's newest."""
+    """Read reports, keeping each airport's newest.
+
+    An empty answer, for airports with no recent report, is no reports.
+    """
+    if payload is None:
+        return {}
     if not isinstance(payload, list):
         raise ProviderError("aviationweather.gov sent no list of reports")
     newest: dict[str, dict[str, Any]] = {}
@@ -95,9 +125,17 @@ def parse_reports(payload: Any) -> dict[str, Readings]:
         if not isinstance(report, dict) or not isinstance(report.get("obsTime"), int):
             continue
         station = report.get("icaoId")
-        if station and report["obsTime"] > newest.get(station, {}).get("obsTime", 0):
+        if not isinstance(station, str) or not station:
+            continue
+        if report["obsTime"] > newest.get(station, {}).get("obsTime", 0):
             newest[station] = report
-    return {station: _readings(report) for station, report in newest.items()}
+    readings = {}
+    for station, report in newest.items():
+        try:
+            readings[station] = _readings(report)
+        except ValueError:
+            continue
+    return readings
 
 
 def _readings(report: dict[str, Any]) -> Readings:
@@ -142,6 +180,8 @@ def visibility_miles(value: Any) -> float | None:
 
 
 def _number(value: Any) -> float | None:
+    """Return a report's number, or None if it's missing, NaN or infinite."""
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
-    return float(value)
+    number = float(value)
+    return number if math.isfinite(number) else None

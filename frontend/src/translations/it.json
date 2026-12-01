@@ -166,7 +166,8 @@
     "stop_tracking": "Smetti di monitorare",
     "removed": "Rimosso da {calendar}",
     "stopped": "SailCast ha smesso di monitorarlo",
-    "not_yours": "Solo un amministratore, o {sailor} con il proprio account, può rimuoverla dal calendario."
+    "not_yours": "Solo un amministratore, o {sailor} con il proprio account, può rimuoverla dal calendario.",
+    "calendar_locked": "Non puoi modificare {calendar}, quindi solo un amministratore può rimuoverla dal calendario."
   },
   "add": {
     "title": "Aggiungi a un calendario",
@@ -215,6 +216,9 @@
     "off_chip": "Aggiungi in automatico le finestre a un calendario",
     "off_row": "Disattivata. {sailor} aggiunge le finestre una alla volta.",
     "change": "Modifica",
+    "details": "Dettagli",
+    "read_only": "Solo un amministratore può modificare l'aggiunta automatica, ma puoi ripristinare i giorni che hai rimosso.",
+    "skipped_saved": "SailCast può di nuovo aggiungere le finestre di {sailor} in quei giorni",
     "set_up": "Imposta",
     "saved_on": "Calendario automatico attivato per {sailor}",
     "saved_off": "Calendario automatico disattivato per {sailor}"
@@ -469,6 +473,7 @@
     "comfort_hint": "Il comfort cambia il punteggio, mai la valutazione di sicurezza.",
     "user": "Utente Home Assistant",
     "no_user": "Nessuno",
+    "inactive_user": "Un utente disattivato",
     "user_hint": "Per quell'utente, SailCast si apre su questo velista."
   },
   "hours": {
@@ -550,8 +555,10 @@
       "gust": "Raffiche",
       "wind_direction": "Direzione del vento",
       "temperature": "Temperatura dell'aria",
-      "water_temperature": "Temperatura dell'acqua"
+      "water_temperature": "Temperatura dell'acqua",
+      "lightning": "Distanza del fulmine"
     },
+    "lightning_hint": "La distanza dall'ultimo fulmine, per esempio da Blitzortung o da una stazione Tempest o Ecowitt. Un fulmine entro {distance} rende pericolosa ogni ora, per qualsiasi barca, fino a 30 minuti dopo.",
     "fetch_km": "Specchio d'acqua libero sopravvento (km)",
     "fetch_miles": "Specchio d'acqua libero sopravvento (mi)",
     "fetch_hint": "Facoltativo. SailCast misura dalla mappa lo specchio d'acqua libero in ogni direzione; imposta qui una distanza solo per sostituire quella misura.",
@@ -586,7 +593,8 @@
     "boat_in_use": "{sailor} usa solo questa barca. Prima assegna un'altra barca a questo velista.",
     "fetch_out_of_range": "Imposta uno specchio d'acqua libero tra 0,05 e 100 km (circa tra 0,03 e 60 miglia).",
     "invalid_sensor": "Scegli un sensore per ogni rilevazione, oppure nessuno.",
-    "notes_too_long": "Usa al massimo 500 caratteri."
+    "notes_too_long": "Usa al massimo 500 caratteri.",
+    "invalid_source": "Scegli una delle fonti suggerite, oppure nessuna."
   },
   "limits": {
     "wind": "Vento",
@@ -629,6 +637,7 @@
     "gusts": "raffiche {gust} kn",
     "gusty": "rafficato, {spread} kn sopra la media",
     "waves": "onde {height}",
+    "waves_unknown": "onde non note",
     "steep_waves": "mare corto",
     "wind_against_flood": "vento contro il flusso ({current} kn)",
     "wind_against_ebb": "vento contro il riflusso ({current} kn)",
@@ -637,6 +646,7 @@
     "visibility": "visibilità {visibility} NM",
     "thunderstorms": "temporali previsti",
     "thunderstorms_possible": "possibili temporali",
+    "lightning": "fulmini a {distance}",
     "visibility_measured": "visibilità {visibility} NM, misurata nelle vicinanze"
   },
   "level": {

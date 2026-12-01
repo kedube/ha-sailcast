@@ -20,7 +20,15 @@ from homeassistant.util import dt as dt_util
 from .assist import NAME as ASSIST_NAME, SailCastAPI
 from .briefing import DATA_BRIEFINGS, Briefings, async_remove_old
 from .const import DOMAIN, SIGNAL_UPDATED
-from .coordinator import SailCastConfigEntry, SailCastData, async_remove_predictions
+from .coordinator import (
+    DATA_SAVED,
+    SailCastConfigEntry,
+    SailCastData,
+    Saved,
+    async_remove_predictions,
+    get_saved,
+)
+from .lightning import LightningWatch
 from .panel import async_register_panel, async_remove_panel
 from .profiles import Profiles
 from .regions import DATA_REGIONS, Regions
@@ -63,6 +71,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: SailCastConfigEntry) -> 
     # Listening before the profiles are read means a change made while setup
     # fetches still reloads SailCast once setup is done.
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+    # The calls counted today, the repair issues' times, the warnings kept
+    # while their source fails and the latest lightning strikes, saved
+    # before a restart.
+    await get_saved(hass).async_load()
     data = SailCastData.create(
         hass, entry, Profiles.from_entry(entry), hass.data[DATA_STORE]
     )
@@ -75,6 +87,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: SailCastConfigEntry) -> 
     await data.results.async_refresh()
     for unsubscribe in data.results.async_follow_sources():
         entry.async_on_unload(unsubscribe)
+    # A lightning strike close to a spot makes the next half hour dangerous,
+    # so the results are worked out again at once, and when it's over.
+    entry.async_on_unload(
+        LightningWatch(
+            hass,
+            data.profiles.spots.values(),
+            data.saved.strikes,
+            data.results.async_refresh_soon,
+        ).async_start()
+    )
     entry.async_on_unload(
         async_track_utc_time_change(
             hass, data.results.async_new_hour, minute=0, second=5
@@ -125,13 +147,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: SailCastConfigEntry) -> 
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: SailCastConfigEntry) -> bool:
-    """Remove the entities, and the panel if SailCast is being turned off.
+    """Remove the entities, and the panel and repair issues if SailCast is turned off.
 
-    A reload after a settings change keeps the panel, so it stays open.
+    A reload after a settings change keeps the panel, so it stays open, and
+    the issues, which are checked again with the next results.
     """
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unloaded and entry.disabled_by is not None:
         async_remove_panel(hass)
+        async_clear_issues(hass)
     return unloaded
 
 
@@ -142,10 +166,13 @@ async def async_remove_entry(hass: HomeAssistant, entry: SailCastConfigEntry) ->
     """
     async_remove_panel(hass)
     async_clear_issues(hass)
-    await hass.data[DATA_STORE].async_remove()
-    # A new one deletes a file saved before Home Assistant started.
+    # A new one deletes a file saved before Home Assistant started, such as
+    # when SailCast was turned off then and hasn't been set up since.
+    await (hass.data.get(DATA_STORE) or SailCastStore(hass)).async_remove()
+    await (hass.data.get(DATA_SAVED) or Saved(hass)).async_remove()
     await (hass.data.pop(DATA_SHORELINES, None) or Shorelines(hass)).async_remove()
     await (hass.data.pop(DATA_BRIEFINGS, None) or Briefings(hass)).async_remove()
+    await async_remove_old(hass)
     await (hass.data.pop(DATA_REGIONS, None) or Regions(hass)).async_remove()
     await async_remove_predictions(hass)
 

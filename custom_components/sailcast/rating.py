@@ -8,9 +8,10 @@ How an hour is rated:
 2. Modifiers. Each makes the rating one level worse, but modifiers alone
    can't push it past "not recommended".
 3. Minimums. Strong offshore wind, strong wind against current and poor
-   visibility can set a minimum rating.
-4. Fixed minimums. Official warnings and thunderstorms set a minimum at every
-   skill level.
+   visibility can set a minimum rating, and so can waves that aren't known,
+   which can't be shown to be calm: such an hour is at best caution.
+4. Fixed minimums. Official warnings, thunderstorms and lightning nearby set
+   a minimum at every skill level.
 
 Skill changes only the limit for sustained wind and, for Advanced, the gusty
 rule, which then sets caution instead of making the rating worse.
@@ -155,9 +156,9 @@ class _Rater:
                 self.note(Level.CAUTION, "gusty", spread=spread)
             else:
                 self.modify("gusty", spread=spread)
-        if hour.wave_height is not None and (
-            waves := _three_levels(hour.wave_height, limits.wave)
-        ):
+        if hour.wave_height is None:
+            self.set_floor(Level.CAUTION, "waves_unknown")
+        elif waves := _three_levels(hour.wave_height, limits.wave):
             self.note(waves, "waves", height=hour.wave_height)
 
     def check_waves_and_current(self) -> None:
@@ -227,8 +228,10 @@ class _Rater:
                 self.set_floor(Level.CAUTION, key, visibility=hour.visibility)
 
     def check_storms_and_warnings(self) -> None:
-        """Thunderstorms and official warnings, the same at every skill level."""
+        """Thunderstorms, lightning and official warnings, the same at every level."""
         hour, small = self.hour, self.limits.small
+        if hour.lightning is not None:
+            self.set_floor(Level.DANGEROUS, "lightning", distance=hour.lightning)
         if hour.weather_code is not None and hour.weather_code >= THUNDERSTORM_CODE:
             self.set_floor(
                 Level.NOT_RECOMMENDED if small else Level.CAUTION, "thunderstorms"

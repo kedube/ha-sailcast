@@ -16,15 +16,30 @@ from homeassistant.config_entries import (
     ConfigSubentry,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.sailcast import SHORELINE_CHECK
-from custom_components.sailcast.const import SUBENTRY_BOAT
+from custom_components.sailcast.const import DOMAIN, NAME, SUBENTRY_BOAT
+from custom_components.sailcast.coordinator import SLOW_DOWN_AT
+from custom_components.sailcast.repairs import async_update_issues
 from custom_components.sailcast.shoreline import Shorelines
 from custom_components.sailcast.storage import DATA_STORE
 
 from .conftest import set_up
+
+# Every file SailCast saves, by the end of its key.
+SAVED_FILES = (
+    "briefings",
+    "panel",
+    "predictions",
+    "shoreline",
+    "sources",
+    "summaries",
+    "meteoalarm_regions",
+)
 
 
 async def test_panel_added_and_removed(
@@ -79,8 +94,7 @@ async def test_saved_data_removed_with_entry(
     hass_storage: dict[str, Any],
 ) -> None:
     """Deleting SailCast deletes what it saved, also what was saved before a start."""
-    names = ("panel", "predictions", "shoreline", "summaries", "meteoalarm_regions")
-    for key in (f"sailcast.{name}" for name in names):
+    for key in (f"sailcast.{name}" for name in SAVED_FILES):
         hass_storage[key] = {"version": 1, "key": key, "data": {}}
     assert await hass.config_entries.async_setup(full_entry.entry_id)
     await hass.async_block_till_done()
@@ -92,6 +106,47 @@ async def test_saved_data_removed_with_entry(
     assert [key for key in hass_storage if key.startswith("sailcast.")] == []
     # Added again, SailCast starts afresh.
     assert store.preferences("user1") == {}
+
+
+async def test_saved_data_removed_when_never_set_up(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """SailCast turned off before a restart still deletes what it saved.
+
+    Home Assistant doesn't set up an integration whose only entry is turned
+    off, so nothing of SailCast's was loaded when it's deleted.
+    """
+    for key in (f"sailcast.{name}" for name in SAVED_FILES):
+        hass_storage[key] = {"version": 1, "key": key, "data": {}}
+    entry = MockConfigEntry(
+        domain=DOMAIN, title=NAME, data={}, disabled_by=ConfigEntryDisabler.USER
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert [key for key in hass_storage if key.startswith("sailcast.")] == []
+
+
+async def test_issues_cleared_when_turned_off(
+    hass: HomeAssistant,
+    full_entry: MockConfigEntry,
+    sources: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Turning SailCast off clears its repair issues; a reload keeps them."""
+    await set_up(hass, full_entry, freezer)
+    full_entry.runtime_data.budget.add(SLOW_DOWN_AT)
+    async_update_issues(hass, full_entry.runtime_data, dt_util.utcnow())
+    registry = ir.async_get(hass)
+    assert registry.async_get_issue(DOMAIN, "budget_low")
+    assert await hass.config_entries.async_reload(full_entry.entry_id)
+    await hass.async_block_till_done()
+    assert registry.async_get_issue(DOMAIN, "budget_low")
+    await hass.config_entries.async_set_disabled_by(
+        full_entry.entry_id, ConfigEntryDisabler.USER
+    )
+    await hass.async_block_till_done()
+    assert not [issue for domain, issue in registry.issues if domain == DOMAIN]
 
 
 async def test_profile_change_reloads(

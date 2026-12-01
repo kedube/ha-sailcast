@@ -8,6 +8,7 @@ from typing import Any
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
+import pytest
 from pytest_homeassistant.common import async_fire_time_changed
 
 from custom_components.sailcast.profiles import ALL_DAY, Hours
@@ -157,3 +158,51 @@ async def test_hours_saved_with_one_stretch(
         date(2026, 11, 7): (Hours("10:00:00", None),),
         date(2026, 11, 8): None,
     }
+
+
+async def test_unreadable_entries_are_skipped(
+    hass: HomeAssistant, hass_storage: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    """Entries that can't be read, such as ones edited by hand, are left out.
+
+    The rest still loads, and setup goes on.
+    """
+    good = sail().as_dict()
+    hass_storage[STORAGE_KEY] = {
+        "version": 1,
+        "key": STORAGE_KEY,
+        "data": {
+            "preferences": {"user1": {"spot": "spot_river"}, "user2": 7},
+            "planned": [
+                good,
+                {"id": "no_times"},
+                sail(id="naive").as_dict() | {"start": "2026-11-07T21:00:00"},
+                "not a sail",
+            ],
+            "skipped": {"sailor_alex": ["2026-11-08", "someday"], "sailor_sam": 3},
+            "hours": {
+                "sailor_alex": {"2026-11-07": None, "tomorrow": None},
+                "sailor_sam": ["2026-11-07"],
+            },
+        },
+    }
+    store = SailCastStore(hass)
+    await store.async_load()
+    assert store.preferences("user1") == {"spot": "spot_river"}
+    assert store.preferences("user2") == {}
+    assert [item.id for item in store.planned] == ["sail1"]
+    assert store.skipped("sailor_alex") == {date(2026, 11, 8)}
+    assert store.skipped("sailor_sam") == set()
+    assert store.hours("sailor_alex") == {date(2026, 11, 7): None}
+    assert store.hours("sailor_sam") == {}
+    assert "can't be read" in caplog.text
+
+
+async def test_unreadable_file(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """A file that isn't SailCast's shape at all loads as nothing saved."""
+    hass_storage[STORAGE_KEY] = {"version": 1, "key": STORAGE_KEY, "data": ["x"]}
+    store = SailCastStore(hass)
+    await store.async_load()
+    assert store.planned == []

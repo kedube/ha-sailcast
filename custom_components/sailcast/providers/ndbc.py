@@ -2,8 +2,8 @@
 
 Each station's realtime file holds 45 days, newest first. NDBC answers range
 requests, so SailCast reads only the first 8 KB, which is the last several
-hours. "MM" means missing. Fields arrive on their own schedules, so each
-field's newest value is kept with its own time.
+hours. "MM" means missing, as do NaN and infinite values. Fields arrive on
+their own schedules, so each field's newest value is kept with its own time.
 
 Forecasts give the wind 10 m above the water, but a buoy's anemometer is
 about 3 to 5 m up, where the wind is some 8 to 12% lighter, and a pier's can
@@ -20,10 +20,11 @@ import html
 import math
 import re
 from typing import Final
+from urllib.parse import quote
 
 import aiohttp
 
-from . import ProviderError, Reading, Readings, fetch_bytes
+from . import ProviderError, Reading, Readings, fetch_bytes, finite
 
 STATIONS_URL: Final = "https://www.ndbc.noaa.gov/activestations.xml"
 REALTIME_URL: Final = "https://www.ndbc.noaa.gov/data/realtime2/{station}.txt"
@@ -40,13 +41,14 @@ METERS_PER_NAUTICAL_MILE: Final = 1852.0
 MISSING: Final = "MM"
 
 # The columns SailCast reads, what it calls them, and the factor to SailCast's
-# units: knots for wind, meters for visibility.
+# units: knots for wind, meters for visibility. The wave period is the average
+# (APD), not the dominant (DPD), to compare with the forecast's mean period.
 COLUMNS: Final = {
     "WSPD": ("wind", KNOTS_PER_METER_PER_SECOND),
     "GST": ("gust", KNOTS_PER_METER_PER_SECOND),
     "WDIR": ("wind_direction", 1.0),
     "WVHT": ("wave_height", 1.0),
-    "DPD": ("wave_period", 1.0),
+    "APD": ("wave_period", 1.0),
     "MWD": ("wave_direction", 1.0),
     "ATMP": ("temperature", 1.0),
     "WTMP": ("water_temperature", 1.0),
@@ -75,7 +77,7 @@ async def async_get_readings(session: aiohttp.ClientSession, station: str) -> Re
     """Return a station's latest reading of each field."""
     body = await fetch_bytes(
         session,
-        REALTIME_URL.format(station=station.upper()),
+        REALTIME_URL.format(station=quote(station.upper(), safe="")),
         headers={"Range": f"bytes=0-{READ_BYTES - 1}"},
         limit=READ_BYTES,
     )
@@ -87,7 +89,9 @@ async def async_anemometer_height(
 ) -> float | None:
     """Return how high above the water a station reads the wind, if NDBC says."""
     body = await fetch_bytes(
-        session, STATION_PAGE_URL.format(station=station.upper()), limit=PAGE_BYTES
+        session,
+        STATION_PAGE_URL.format(station=quote(station.upper(), safe="")),
+        limit=PAGE_BYTES,
     )
     return parse_anemometer_height(body.decode("utf-8", "replace"))
 
@@ -188,7 +192,9 @@ def parse_readings(text: str) -> Readings:
             if raw == MISSING:
                 continue
             try:
-                fields[key] = Reading(float(raw) * factor, time)
+                value = finite(raw)
             except ValueError:
                 continue
+            if value is not None:
+                fields[key] = Reading(value * factor, time)
     return Readings(fields)

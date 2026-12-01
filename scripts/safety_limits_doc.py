@@ -45,7 +45,7 @@ GROUPS = {
     WarningGroup.FOG_AND_SPRAY: None,
     WarningGroup.GALE: None,
     WarningGroup.STORM: None,
-    WarningGroup.WATCH: "Any watch for wind, storms, squalls, waves, spray, surge or tsunamis",
+    WarningGroup.WATCH: "Any watch for wind, storms, typhoons, squalls, waves, spray, surge or tsunamis",
 }
 
 SOURCES = """\
@@ -140,6 +140,10 @@ def render() -> str:
             for size in sizes
         ),
         "",
+        "Where the wave height isn't known, for example when the ocean model's "
+        "data can't be had, or a lake's open water hasn't been measured, the "
+        "hour is at best caution.",
+        "",
         "## Modifiers and minimums",
         "",
         "Each modifier makes the rating one level worse, but modifiers alone "
@@ -181,15 +185,26 @@ def render() -> str:
         f"| Thunderstorms possible: CAPE of {_number(limits.THUNDERSTORM_CAPE)} "
         f"J/kg and a {_number(limits.THUNDERSTORM_RAIN)}% chance of rain or "
         "more | Dinghy, small keelboat | At least caution |",
+        "| Lightning within "
+        f"{_number(limits.LIGHTNING_DISTANCE * 1000 / limits.STATUTE_MILE)} "
+        f"miles ({limits.LIGHTNING_DISTANCE:.1f} km), from a lightning sensor "
+        "| All | Dangerous until "
+        f"{_number(limits.LIGHTNING_CLEAR.total_seconds() / 60)} minutes after "
+        "the last strike |",
         "",
         "The current rules use a wave period of at least "
         f"{_number(limits.AGAINST_CURRENT_MIN_PERIOD)} s. Forecast visibility "
-        "never makes an hour dangerous on its own; a visibility measured at "
-        "the spot's airport or buoy can, for the hour under way.",
+        "never makes an hour dangerous on its own; a visibility measured "
+        "nearby can, for the hour under way. A reading on the water, such as "
+        "the buoy's, replaces the forecast's; the airport's can only lower "
+        "it, since fog can lie on the water while the airport is clear.",
         "",
         "## Official warnings",
         "",
-        "The lowest rating while a warning is in effect, at every skill level.",
+        "The lowest rating while a warning is in effect, at every skill level. "
+        "A Special Marine Warning counts until "
+        f"{_number(limits.LIGHTNING_CLEAR.total_seconds() / 60)} minutes after "
+        "it ends, as after the last lightning.",
         "",
         "| Warning | " + " | ".join(SIZES[size] for size in sizes) + " |",
         "| --- |" + " --- |" * len(sizes),

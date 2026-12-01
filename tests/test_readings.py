@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
+from custom_components.sailcast.const import DOMAIN, NAME
+from custom_components.sailcast.coordinator import Observed
 from custom_components.sailcast.providers import (
     ProviderError,
     ha_entity,
@@ -18,12 +21,16 @@ from custom_components.sailcast.providers import (
     ndbc,
     open_meteo,
 )
+from custom_components.sailcast.repairs import async_update_issues
 from custom_components.sailcast.week import readings_now
 
 from .conftest import (
     FIXTURES,
+    HARBOR,
+    KEELBOAT,
     POINTS,
     RECORDED,
+    SAILOR,
     STATION_POINTS,
     fixture,
     mock_readings,
@@ -387,3 +394,51 @@ async def test_spread(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) 
     _, url, _, _ = aioclient_mock.mock_calls[0]
     assert url.query["models"] == open_meteo.SPREAD_MODEL
     assert url.query["cell_selection"] == "sea"
+
+
+async def test_quiet_stations_outlast_a_reload(
+    hass: HomeAssistant, observed: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """A settings change doesn't start the half day a quiet station needs again.
+
+    When each station was last heard from is saved, so after a reload with
+    nothing heard yet, the stations long quiet still are.
+    """
+    later = RECORDED + timedelta(hours=13)
+    freezer.move_to(later)
+    await hass.config_entries.async_reload(observed.entry_id)
+    await hass.async_block_till_done()
+    data = observed.runtime_data
+    data.sources.observations.data = Observed()
+    async_update_issues(hass, data, later)
+    issues = {issue for domain, issue in ir.async_get(hass).issues if domain == DOMAIN}
+    assert {"quiet_buoy_46258", "quiet_airport_KSAN"} <= issues
+
+
+async def test_quiet_sensor_outlasts_a_restart(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """An unavailable sensor counts from when it last reported, not from a restart.
+
+    A restart gives the sensor's state a new time, but SailCast saved its own.
+    """
+    hass.states.async_set("sensor.harbor_wind", "unavailable")
+    mock_sources(aioclient_mock)
+    harbor = HARBOR | {
+        "data": HARBOR["data"] | {"sensors": {"wind": "sensor.harbor_wind"}}
+    }
+    entry = MockConfigEntry(
+        domain=DOMAIN, title=NAME, data={}, subentries_data=[harbor, KEELBOAT, SAILOR]
+    )
+    entry.add_to_hass(hass)
+    await set_up(hass, entry, freezer)
+    later = RECORDED + timedelta(hours=13)
+    freezer.move_to(later)
+    # As after a restart: the state is set again, with a new time.
+    hass.states.async_set("sensor.harbor_wind", "unknown")
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    async_update_issues(hass, entry.runtime_data, later)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, "quiet_sensor_sensor.harbor_wind")

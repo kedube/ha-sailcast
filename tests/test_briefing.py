@@ -308,6 +308,79 @@ async def test_spot_notes(
     assert (await send("briefing", **ASK))["result"]["current"] is False
 
 
+async def test_what_was_taken_away(
+    hass: HomeAssistant, ai_on: MockConfigEntry, stand_in: StandInTask, send: Send
+) -> None:
+    """Clearing a spot's notes, or taking away a boat or a spot, dates a briefing."""
+
+    async def change(subentry: str, **values: Any) -> None:
+        found = ai_on.subentries[subentry]
+        hass.config_entries.async_update_subentry(
+            ai_on, found, data=dict(found.data) | values
+        )
+        await hass.async_block_till_done()
+
+    async def written() -> None:
+        assert (await send("briefing", **WRITE))["result"]["current"] is True
+
+    await change("spot_river", notes="Never sail here in a southerly.")
+    await written()
+    await change("spot_river", notes="")
+    assert (await send("briefing", **ASK))["result"]["current"] is False
+
+    await written()
+    await change("sailor_alex", boats=["boat_keelboat"])
+    assert (await send("briefing", **ASK))["result"]["current"] is False
+
+    await written()
+    assert hass.config_entries.async_remove_subentry(ai_on, "spot_harbor")
+    await hass.async_block_till_done()
+    assert (await send("briefing", **ASK))["result"]["current"] is False
+    assert len(stand_in.tasks) == 3
+
+
+async def test_picks_show_the_score_now(
+    hass: HomeAssistant, ai_on: MockConfigEntry, stand_in: StandInTask, send: Send
+) -> None:
+    """A pick shows its window's score now, which moving doesn't date the briefing."""
+    await send("briefing", **WRITE)
+    briefings = ai_on.runtime_data.briefings
+    kept = briefings.get(KEY)
+    assert kept is not None
+    # As if the window had scored 75 when the briefing was written.
+    first, *rest = kept.picks
+    briefings._kept[KEY] = dataclasses.replace(
+        kept, picks=(dict(first) | {"score": 75}, *rest)
+    )
+    result = (await send("briefing", **ASK))["result"]
+    assert result["current"] is True
+    assert result["picks"][0]["score"] == SATURDAY_RIVER_KEELBOAT["score"]
+
+
+async def test_briefing_from_before_still_current(
+    hass: HomeAssistant, ai_on: MockConfigEntry, stand_in: StandInTask, send: Send
+) -> None:
+    """A briefing saved by 1.02 stays current after the update.
+
+    It noted no boats, and only notes that weren't empty.
+    """
+    await send("briefing", **WRITE)
+    briefings = ai_on.runtime_data.briefings
+    kept = briefings.get(KEY)
+    assert kept is not None
+    assert "boats" in kept.facts
+    assert any(
+        key.startswith("notes|") and not value for key, value in kept.facts.items()
+    )
+    old = {
+        key: value
+        for key, value in kept.facts.items()
+        if key != "boats" and not (key.startswith("notes|") and not value)
+    }
+    briefings._kept[KEY] = dataclasses.replace(kept, facts=old)
+    assert (await send("briefing", **ASK))["result"]["current"] is True
+
+
 async def test_changed_forecast(
     hass: HomeAssistant, ai_on: MockConfigEntry, stand_in: StandInTask, send: Send
 ) -> None:
@@ -500,6 +573,8 @@ async def test_saved_briefings_checked(
                 {"key": ["sailor_kim"]} | saved,
                 # Without a time zone.
                 {"key": ["sailor_sam", "fr"]} | saved | {"made": "2026-11-07T08:00:00"},
+                # A pick that doesn't say which window it is.
+                {"key": ["sailor_sam", "it"]} | saved | {"picks": [{"why": "Gut."}]},
             ]
         },
     }
@@ -511,6 +586,7 @@ async def test_saved_briefings_checked(
     assert briefings.get(("sailor_sam", "de")) is None
     assert briefings.get(("sailor_sam", "en")) is None
     assert briefings.get(("sailor_sam", "fr")) is None
+    assert briefings.get(("sailor_sam", "it")) is None
 
 
 async def test_old_briefings_forgotten(

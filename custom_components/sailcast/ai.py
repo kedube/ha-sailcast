@@ -329,7 +329,7 @@ def day_hours(
                     "time": units.clock(hour["time"]),
                     "wind": round(hour["wind"]),
                     "gusts": round(hour["gust"]),
-                    "wind_from": compass_point(hour["direction"]).upper(),
+                    "wind_from": _compass(hour["direction"]),
                     "waves": units.height(hour["wave_height"]),
                     "air_temperature": units.temperature(hour["temperature"]),
                     "rain_chance": hour["rain_chance"],
@@ -420,16 +420,19 @@ def _window(
     return found
 
 
+def _compass(direction: float | None) -> str | None:
+    """Return a direction as a compass point, such as "NW", or None if unknown."""
+    return None if direction is None else compass_point(direction).upper()
+
+
 def _conditions(summary: Mapping[str, Any], units: Units) -> dict[str, Any]:
     """Return a day's conditions at a spot, leaving out what isn't known."""
     found = {
         "wind": [round(summary["wind_low"]), round(summary["wind_high"])]
-        if "wind_low" in summary
+        if summary.get("wind_low") is not None and summary.get("wind_high") is not None
         else None,
-        "gusts": round(summary["gust"]) if "gust" in summary else None,
-        "wind_from": compass_point(summary["direction"]).upper()
-        if "direction" in summary
-        else None,
+        "gusts": round(summary["gust"]) if summary.get("gust") is not None else None,
+        "wind_from": _compass(summary.get("direction")),
         "trend": summary.get("trend"),
         "waves": units.heights(summary.get("waves")),
         "air_temperature": units.temperatures(summary.get("temperature")),
@@ -474,6 +477,7 @@ class Units:
             "height": "ft" if self.feet else "m",
             "temperature": "°F" if self.fahrenheit else "°C",
             "visibility": "nautical miles",
+            "distance": "miles" if self.feet else "km",
             "rain_chance": "%",
             "times": "local, 24-hour clock",
         }
@@ -505,6 +509,14 @@ class Units:
     def temperatures(self, pair: Sequence[float] | None) -> list[float | None] | None:
         """Return a range of temperatures in °F or °C."""
         return [self.temperature(value) for value in pair] if pair else None
+
+    def distance(self, km: float) -> float:
+        """Return a distance, such as lightning's, in miles or km."""
+        if self.feet:
+            km = DistanceConverter.convert(
+                km, UnitOfLength.KILOMETERS, UnitOfLength.MILES
+            )
+        return round(km, 1)
 
     @staticmethod
     def visibility(meters: float | None) -> float | None:
@@ -544,8 +556,10 @@ class Units:
                 converted[name] = self.temperature(value)
             elif name == "visibility":
                 converted[name] = self.visibility(value)
+            elif name == "distance":
+                converted[name] = self.distance(value)
             elif name == "direction":
-                converted[name] = compass_point(value).upper()
+                converted[name] = _compass(value)
             elif name == "size":
                 converted[name] = str(value).replace("_", " ")
             else:

@@ -193,9 +193,20 @@ async def test_add_spot(
 async def test_sensors_and_fetch(
     hass: HomeAssistant, entry: MockConfigEntry, suggestions: AiohttpClientMocker
 ) -> None:
-    """Your own sensors are kept by reading, and fetch in km whatever the units."""
+    """Your own sensors are kept by reading, and fetch in km whatever the units.
+
+    The lightning sensor is offered from distance sensors.
+    """
     hass.config.units = US_CUSTOMARY_SYSTEM
     result = await _add(hass, entry, SUBENTRY_SPOT, SPOT_INPUT | {"fetch": 2})
+    fields = probatio.to_field_list(
+        result["data_schema"], custom_serializer=cv.custom_serializer
+    )
+    sensors = next(field for field in fields if field["name"] == "sensors")
+    lightning = next(
+        field for field in sensors["schema"] if field["name"] == "lightning"
+    )
+    assert lightning["selector"]["entity"]["device_class"] == ["distance"]
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
         SOURCES
@@ -203,6 +214,7 @@ async def test_sensors_and_fetch(
             "sensors": {
                 "wind": "sensor.dock_wind_speed",
                 "wind_direction": "sensor.dock_wind_direction",
+                "lightning": "sensor.lightning_distance",
             }
         },
     )
@@ -212,9 +224,33 @@ async def test_sensors_and_fetch(
     assert spot.data["sensors"] == {
         "wind": "sensor.dock_wind_speed",
         "wind_direction": "sensor.dock_wind_direction",
+        "lightning": "sensor.lightning_distance",
     }
     result = await _edit(hass, entry, spot.subentry_id)
     assert _suggested(result, "fetch") == 2.0
+
+
+async def test_short_fetch_in_miles(
+    hass: HomeAssistant, entry: MockConfigEntry, suggestions: AiohttpClientMocker
+) -> None:
+    """A short fetch shows in miles as it was given, and saving again keeps it."""
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    result = await _add(hass, entry, SUBENTRY_SPOT, SPOT_INPUT | {"fetch": 0.04})
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], SOURCES | NO_SENSORS
+    )
+    spot = _only(entry, SUBENTRY_SPOT)
+    assert spot.data["fetch"] == 0.064
+    result = await _edit(hass, entry, spot.subentry_id)
+    assert _suggested(result, "fetch") == 0.04
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], SPOT_INPUT | {"fetch": _suggested(result, "fetch")}
+    )
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], SOURCES | NO_SENSORS
+    )
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.subentries[spot.subentry_id].data["fetch"] == 0.064
 
 
 async def test_source_choices(
@@ -747,6 +783,35 @@ async def test_sailor_comfort_and_calendar(
     assert _suggested(result, "user") == person.id
     assert _suggested_in(result, "comfort", "coldest") == 59
     assert _suggested_in(result, "auto_calendar", "min_score") == "80"
+
+
+@pytest.mark.parametrize(("us", "shown"), [(False, 12.3), (True, 54.14)])
+async def test_coldest_kept_when_editing(
+    hass: HomeAssistant, full_entry: MockConfigEntry, us: bool, shown: float
+) -> None:
+    """The coldest air shows exactly, so saving again doesn't change it."""
+    if us:
+        hass.config.units = US_CUSTOMARY_SYSTEM
+    subentry = full_entry.subentries["sailor_alex"]
+    comfort = {"ideal_low": None, "ideal_high": None, "coldest": 12.3, "rain": "some"}
+    hass.config_entries.async_update_subentry(
+        full_entry, subentry, data=dict(subentry.data) | {"comfort": comfort}
+    )
+    result = await _edit(hass, full_entry, "sailor_alex")
+    assert _suggested_in(result, "comfort", "coldest") == shown
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {
+            "name": "Alex",
+            "skill": "intermediate",
+            "default_boat": "boat_keelboat",
+            "days": ["sat", "sun"],
+        }
+        | SECTIONS
+        | {"comfort": {"coldest": shown, "rain": "some"}},
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert full_entry.subentries["sailor_alex"].data["comfort"]["coldest"] == 12.3
 
 
 @pytest.mark.parametrize(

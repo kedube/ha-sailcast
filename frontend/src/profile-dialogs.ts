@@ -19,10 +19,11 @@ import {
   value,
 } from "./dialog";
 import { compassKey, FEET_PER_METER, KM_PER_MILE, WEEKDAYS } from "./format";
+import { sliderRadius, wrapLongitude } from "./geo";
 import { limitBars, skillBars } from "./settings";
 import "./spot-map";
 import type { StationMark } from "./spot-map";
-import { positionText, savedSourceText } from "./text";
+import { distanceText, positionText, savedSourceText } from "./text";
 import type {
   Comfort,
   SensorKey,
@@ -49,7 +50,11 @@ const SENSORS: [SensorKey, string][] = [
   ["wind_direction", "wind_direction"],
   ["temperature", "temperature"],
   ["water_temperature", "temperature"],
+  // The distance to the latest lightning strike.
+  ["lightning", "distance"],
 ];
+// A lightning strike this close (km) makes every hour dangerous (limits.py).
+const LIGHTNING_KM = 10 * KM_PER_MILE;
 
 /** A field's error from the server, under the field. */
 function fieldError(errors: Record<string, string>, key: string, t: (key: string) => string) {
@@ -146,6 +151,7 @@ export class ScSailorDialog extends ProfileDialog {
       rain: "some",
     };
     const coldest = comfort.coldest === null ? "" : fieldNumber(fmt.temperature(comfort.coldest));
+    const linked = sailor?.user ?? null;
     return html`
       <label class="fld">
         <span class="lbl">${t("profile.name")}</span>
@@ -299,14 +305,20 @@ export class ScSailorDialog extends ProfileDialog {
         <p class="hint">${t("sailor.comfort_hint")}</p>
       </fieldset>
       ${
-        ctx.config.users.length
+        ctx.config.users.length || linked
           ? html`<label class="fld">
               <span class="lbl">${t("sailor.user")}</span>
               <select name="user">
                 <option value="">${t("sailor.no_user")}</option>
+                ${
+                  // A user who's been deactivated stays linked until someone picks another.
+                  linked && !ctx.config.users.some((user) => user.id === linked)
+                    ? html`<option value=${linked} selected>${t("sailor.inactive_user")}</option>`
+                    : nothing
+                }
                 ${ctx.config.users.map(
                   (user) =>
-                    html`<option value=${user.id} ?selected=${sailor?.user === user.id}>
+                    html`<option value=${user.id} ?selected=${linked === user.id}>
                       ${user.name}
                     </option>`,
                 )}
@@ -516,35 +528,42 @@ export class ScSpotDialog extends ProfileDialog {
     window.clearTimeout(this.lookup);
   }
 
-  /** Look up the sources near the pin, and pick the nearest for a new spot. */
+  /**
+   * Look up the sources near the pin, and pick the nearest for a new spot.
+   * An answer for where the pin was before is dropped. If the lookup fails,
+   * a new spot keeps no source picked for its old place.
+   */
   private async suggest(): Promise<void> {
+    const at = [this.latitude, this.longitude];
+    let found: SourceSuggestions | undefined;
     try {
-      const found = await this.ctx.api.sources(this.latitude, this.longitude);
-      this.found = found;
-      if (!this.spot) {
-        const chosen = { ...this.chosen };
-        for (const key of SOURCES) {
-          if (!(key in this.touched)) chosen[key] = found.suggested[key] ?? "";
-        }
-        this.chosen = chosen;
-      }
+      found = await this.ctx.api.sources(this.latitude, this.longitude);
     } catch {
-      this.found = {
-        tide_station: [],
-        current_station: [],
-        marine_zone: [],
-        buoy: [],
-        airport: [],
-        suggested: {
-          tide_station: null,
-          current_station: null,
-          marine_zone: null,
-          buoy: null,
-          airport: null,
-        },
-        failed: true,
-      };
+      found = undefined;
     }
+    if (at[0] !== this.latitude || at[1] !== this.longitude) return;
+    if (!this.spot) {
+      const chosen = { ...this.chosen };
+      for (const key of SOURCES) {
+        if (!(key in this.touched)) chosen[key] = found?.suggested[key] ?? "";
+      }
+      this.chosen = chosen;
+    }
+    this.found = found ?? {
+      tide_station: [],
+      current_station: [],
+      marine_zone: [],
+      buoy: [],
+      airport: [],
+      suggested: {
+        tide_station: null,
+        current_station: null,
+        marine_zone: null,
+        buoy: null,
+        airport: null,
+      },
+      failed: true,
+    };
   }
 
   /**
@@ -572,7 +591,7 @@ export class ScSpotDialog extends ProfileDialog {
 
   private pinMoved(event: CustomEvent<{ latitude: number; longitude: number }>): void {
     this.latitude = Math.round(event.detail.latitude * 100_000) / 100_000;
-    this.longitude = Math.round(event.detail.longitude * 100_000) / 100_000;
+    this.longitude = Math.round(wrapLongitude(event.detail.longitude) * 100_000) / 100_000;
     window.clearTimeout(this.lookup);
     this.lookup = window.setTimeout(() => {
       void this.suggest();
@@ -652,6 +671,7 @@ export class ScSpotDialog extends ProfileDialog {
             </option>`,
         )}
       </select>
+      ${this.err(key)}
     </label>`;
   }
 
@@ -671,6 +691,7 @@ export class ScSpotDialog extends ProfileDialog {
           .radius=${this.radius}
           .stations=${this.stations()}
           label=${t("spot.map_label")}
+          failure=${t("map.failed")}
           @pin=${this.pinMoved}
         ></sc-spot-map>
         <span class="hint"
@@ -693,8 +714,8 @@ export class ScSpotDialog extends ProfileDialog {
           step="1"
           .value=${String(Math.round(radius))}
           @input=${(event: Event) => {
-            const value = Number((event.target as HTMLInputElement).value);
-            this.radius = Math.round((fmt.miles ? value * KM_PER_MILE : value) * 1000);
+            // At least the 2 km SailCast takes, though the slider's miles start at 1.
+            this.radius = sliderRadius(Number((event.target as HTMLInputElement).value), fmt.miles);
           }}
         />
         ${this.err("radius")}
@@ -814,7 +835,7 @@ export class ScSpotDialog extends ProfileDialog {
 
   /** Your own sensors: any sensor with the right kind of reading. */
   private sensorFields(): TemplateResult {
-    const { t, hass } = this.ctx;
+    const { t, fmt, hass } = this.ctx;
     const saved = this.spot?.sensors ?? {};
     const states = Object.values(hass.states ?? {});
     return html`<fieldset class="fld">
@@ -844,6 +865,13 @@ export class ScSpotDialog extends ProfileDialog {
                 </option>`,
             )}
           </select>
+          ${
+            key === "lightning"
+              ? html`<span class="hint"
+                  >${t("spot.lightning_hint", { distance: distanceText(fmt, t, LIGHTNING_KM) })}</span
+                >`
+              : nothing
+          }
         </label>`;
       })}
       <span class="hint">${t("spot.sensors_hint")}</span>
