@@ -5,15 +5,16 @@ from __future__ import annotations
 from datetime import timedelta
 
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.components.recorder import Recorder
+from homeassistant.components.recorder import Recorder, history, statistics
 from homeassistant.components.recorder.models import StatisticMeanType
 from homeassistant.components.recorder.statistics import async_import_statistics
 from homeassistant.core import HomeAssistant
 import pytest
 from pytest_homeassistant.components.recorder.common import async_wait_recording_done
 from pytest_homeassistant.typing import RecorderInstanceContextManager
+from sqlalchemy.exc import OperationalError
 
-from custom_components.sailcast.providers import ha_entity
+from custom_components.sailcast.providers import ProviderError, ha_entity
 
 from .conftest import RECORDED
 
@@ -111,3 +112,21 @@ async def test_hourly_wind(
     assert (
         await ha_entity.async_hourly_wind(hass, "sensor.unknown", start, RECORDED) == {}
     )
+
+
+async def test_database_errors(
+    recorder_mock: Recorder, hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A database that can't be read leaves no readings, not a failed forecast."""
+
+    def broken(*_: object, **__: object) -> None:
+        raise OperationalError("SELECT", {}, Exception("server has gone away"))
+
+    monkeypatch.setattr(history, "get_significant_states", broken)
+    monkeypatch.setattr(statistics, "statistics_during_period", broken)
+    sensors = {"wind": "sensor.dock_wind"}
+    assert await ha_entity.async_history(hass, sensors, RECORDED) == {}
+    with pytest.raises(ProviderError):
+        await ha_entity.async_hourly_wind(
+            hass, "sensor.dock_wind", RECORDED - timedelta(days=1), RECORDED
+        )

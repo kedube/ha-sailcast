@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from functools import partial
+import logging
 import math
 from typing import Any, Final
 
@@ -26,7 +27,9 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util.unit_conversion import SpeedConverter, TemperatureConverter
 
-from . import HISTORY, HISTORY_FIELDS, Reading, Readings
+from . import HISTORY, HISTORY_FIELDS, ProviderError, Reading, Readings
+
+LOGGER = logging.getLogger(__package__)
 
 SPEEDS: Final = frozenset({"wind", "gust"})
 TEMPERATURES: Final = frozenset({"temperature", "water_temperature"})
@@ -87,18 +90,24 @@ async def async_history(
         return {}
     # The recorder is only imported once it's known to be running.
     from homeassistant.components.recorder import get_instance, history  # noqa: PLC0415
+    from sqlalchemy.exc import SQLAlchemyError  # noqa: PLC0415
 
-    found = await get_instance(hass).async_add_executor_job(
-        partial(
-            history.get_significant_states,
-            hass,
-            now - HISTORY,
-            now,
-            sorted(set(wanted.values())),
-            include_start_time_state=False,
-            significant_changes_only=False,
+    try:
+        found = await get_instance(hass).async_add_executor_job(
+            partial(
+                history.get_significant_states,
+                hass,
+                now - HISTORY,
+                now,
+                sorted(set(wanted.values())),
+                include_start_time_state=False,
+                significant_changes_only=False,
+            )
         )
-    )
+    except SQLAlchemyError as err:
+        # The forecast doesn't need them, so it's shown without.
+        LOGGER.debug("Couldn't read your sensors' history: %s", err)
+        return {}
     return {
         key: steps
         for key, entity in wanted.items()
@@ -155,19 +164,23 @@ async def async_hourly_wind(
         return {}
     from homeassistant.components.recorder import get_instance  # noqa: PLC0415
     from homeassistant.components.recorder.statistics import statistics_during_period  # noqa: PLC0415
+    from sqlalchemy.exc import SQLAlchemyError  # noqa: PLC0415
 
-    found = await get_instance(hass).async_add_executor_job(
-        partial(
-            statistics_during_period,
-            hass,
-            start - timedelta(hours=1),
-            end,
-            {entity_id},
-            "hour",
-            {"speed": UnitOfSpeed.KNOTS},
-            {"mean"},
+    try:
+        found = await get_instance(hass).async_add_executor_job(
+            partial(
+                statistics_during_period,
+                hass,
+                start - timedelta(hours=1),
+                end,
+                {entity_id},
+                "hour",
+                {"speed": UnitOfSpeed.KNOTS},
+                {"mean"},
+            )
         )
-    )
+    except SQLAlchemyError as err:
+        raise ProviderError(f"Couldn't read {entity_id}'s statistics: {err}") from err
     means = {
         datetime.fromtimestamp(row["start"], UTC): mean
         for row in found.get(entity_id, [])

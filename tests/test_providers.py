@@ -622,6 +622,45 @@ def test_zone_forecast_days(names: list[str], days: list[int]) -> None:
     assert [period.dates[0].day for period in text.periods] == days
 
 
+@pytest.mark.parametrize(
+    ("updated", "names", "days"),
+    [
+        # Written after midnight, tonight ends on the holiday's morning.
+        (
+            "2026-11-26T00:45:00-08:00",
+            ["Rest Of Tonight", "Thanksgiving Day", "Thu Night", "Fri", "Sat"],
+            [26, 26, 26, 27, 28],
+        ),
+        (
+            "2026-11-26T03:00:00-08:00",
+            ["Overnight", "Thanksgiving Day", "Thu Night", "Fri"],
+            [26, 26, 26, 27],
+        ),
+        # Written the evening before, it's the day after the night.
+        (
+            "2026-11-25T21:00:00-08:00",
+            ["Tonight", "Thanksgiving Day", "Thu Night", "Fri"],
+            [25, 26, 26, 27],
+        ),
+    ],
+)
+def test_zone_forecast_holiday_after_midnight(
+    updated: str, names: list[str], days: list[int]
+) -> None:
+    """A holiday after tonight's forecast is dated by when tonight ends."""
+    payload = {
+        "properties": {
+            "updated": updated,
+            "periods": [
+                {"name": name, "detailedForecast": "Wind light."} for name in names
+            ],
+        }
+    }
+    text = nws.parse_zone_forecast(payload)
+    assert text is not None
+    assert [period.dates[0].day for period in text.periods] == days
+
+
 async def test_zone_without_a_written_forecast(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
 ) -> None:

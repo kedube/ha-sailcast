@@ -59,6 +59,8 @@ WEEKDAY_WORDS: Final = {
 # Periods named for the day the forecast was written.
 TODAY_WORDS: Final = ("today", "tonight", "this ", "overnight", "rest of")
 NIGHT_WORDS: Final = ("night", "evening", "overnight")
+# A forecast written before this local hour starts in the night before it.
+DAWN_HOUR: Final = 6
 
 
 @dataclass(frozen=True, slots=True)
@@ -265,16 +267,16 @@ def parse_zone_forecast(payload: Any) -> MarineText | None:
             TextPeriod({"en": name}, {"en": text}, (day,))
             for (name, text), day in zip(
                 periods,
-                _period_dates([name for name, _ in periods], issued.date()),
+                _period_dates([name for name, _ in periods], issued),
                 strict=True,
             )
         ),
     )
 
 
-def _period_dates(names: Sequence[str], issued: date) -> Iterator[date]:
+def _period_dates(names: Sequence[str], issued: datetime) -> Iterator[date]:
     """Yield the local date each period is about, in order."""
-    day = issued
+    day = issued.date()
     after_night = False
     for name in names:
         low = name.lower()
@@ -282,11 +284,16 @@ def _period_dates(names: Sequence[str], issued: date) -> Iterator[date]:
         weekday = next(
             (WEEKDAY_WORDS[word] for word in words if word in WEEKDAY_WORDS), None
         )
+        today = False
         if weekday is not None:
             day += timedelta(days=(weekday - day.weekday()) % 7)
         elif any(word in low for word in TODAY_WORDS):
-            day = issued
+            day = issued.date()
+            today = True
         elif after_night:
             day += timedelta(days=1)
-        after_night = any(word in low for word in NIGHT_WORDS)
+        # Tonight, in a forecast written after midnight, ends this morning.
+        after_night = any(word in low for word in NIGHT_WORDS) and not (
+            today and issued.hour < DAWN_HOUR
+        )
         yield day

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.core import HomeAssistant
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
@@ -16,7 +17,13 @@ from custom_components.sailcast.accuracy import FEWEST_HOURS, Score, compare, ho
 from custom_components.sailcast.const import DOMAIN, NAME
 from custom_components.sailcast.coordinator import AccuracyCoordinator, Budget
 from custom_components.sailcast.profiles import Profiles
-from custom_components.sailcast.providers import Reading, ndbc, open_meteo
+from custom_components.sailcast.providers import (
+    Reading,
+    ha_entity,
+    metar,
+    ndbc,
+    open_meteo,
+)
 
 from .conftest import HARBOR, KEELBOAT, RECORDED, SAILOR, previous_runs, with_stations
 
@@ -212,3 +219,96 @@ async def test_not_enough_readings(
     assert accuracy.data == {}
     await accuracy.async_refresh()
     assert aioclient_mock.call_count == 1
+
+
+PREVIOUS = {
+    "ecmwf_ifs": 11.6,
+    "ncep_gfs_seamless": 13.6,
+    "dwd_icon_seamless": 8.6,
+    "gem_seamless": 10.6,
+}
+
+
+def spot_entry(hass: HomeAssistant, spot: ConfigSubentryData) -> MockConfigEntry:
+    """Return an entry with one spot, added to Home Assistant."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, title=NAME, data={}, subentries_data=[spot, KEELBOAT, SAILOR]
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+def hours_of_wind(speed: float) -> dict[datetime, float]:
+    """Return two weeks of the same hourly wind, in knots."""
+    end = RECORDED.replace(minute=0)
+    return {end - HOUR * step: speed for step in range(14 * 24)}
+
+
+async def test_your_sensors_kept_between_updates(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A spot's accuracy from your sensors stays until the next day's."""
+    freezer.move_to(RECORDED)
+    spot = ConfigSubentryData(
+        **{**HARBOR, "data": {**HARBOR["data"], "sensors": {"wind": "sensor.wind"}}}
+    )
+    entry = spot_entry(hass, spot)
+
+    async def hourly_wind(*_: Any) -> dict[datetime, float]:
+        return hours_of_wind(10.6)
+
+    monkeypatch.setattr(ha_entity, "async_hourly_wind", hourly_wind)
+    aioclient_mock.get(open_meteo.PREVIOUS_URL, side_effect=previous_runs(PREVIOUS))
+    accuracy = AccuracyCoordinator(
+        hass,
+        entry,
+        Profiles.from_entry(entry),
+        Budget(),
+        SimpleNamespace(),  # type: ignore[arg-type]
+    )
+    await accuracy.async_refresh()
+    assert (
+        accuracy.data["spot_harbor"].kind,
+        accuracy.data["spot_harbor"].station,
+    ) == (
+        "sensors",
+        None,
+    )
+    freezer.tick(timedelta(hours=6))
+    await accuracy.async_refresh()
+    assert "spot_harbor" in accuracy.data
+    assert aioclient_mock.call_count == 1
+
+
+async def test_next_source_when_one_fails(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A buoy that can't be read leaves the airport to be compared."""
+    freezer.move_to(RECORDED)
+    entry = spot_entry(hass, with_stations(HARBOR, "46258", "KSAN"))
+    aioclient_mock.get(ndbc.REALTIME_URL.format(station="46258"), status=404)
+    aioclient_mock.get(open_meteo.PREVIOUS_URL, side_effect=previous_runs(PREVIOUS))
+
+    async def wind_history(*_: Any) -> tuple[Reading, ...]:
+        return tuple(
+            Reading(speed, time) for time, speed in sorted(hours_of_wind(10.6).items())
+        )
+
+    monkeypatch.setattr(metar, "async_get_wind_history", wind_history)
+    accuracy = AccuracyCoordinator(
+        hass,
+        entry,
+        Profiles.from_entry(entry),
+        Budget(),
+        SimpleNamespace(),  # type: ignore[arg-type]
+    )
+    await accuracy.async_refresh()
+    assert accuracy.last_update_success
+    found = accuracy.data["spot_harbor"]
+    assert (found.kind, found.station) == ("airport", "KSAN")

@@ -5,9 +5,11 @@ spot and in each of their boats, with every window it has seen there before,
 and fires `sailcast_window_found` for one that scores higher than any that
 overlapped it. The event carries that best earlier score, so a blueprint can
 pick the windows that have just reached the score it asks for, once each,
-however much a score moves up and down around it. The first results after
-SailCast starts are only noted, so a restart or a settings change doesn't
-announce every window again.
+however much a score moves up and down around it. The first windows of each
+sailor, spot and boat are only noted, so a restart, a settings change or a
+forecast that comes late doesn't announce every window again. Only each
+span's best score is kept, so the forecast's small changes each hour don't
+pile up.
 """
 
 from __future__ import annotations
@@ -24,6 +26,8 @@ from .wording import Wording
 
 EVENT_WINDOW_FOUND: Final = "sailcast_window_found"
 
+type Span = tuple[datetime, datetime]
+
 
 class WindowWatch:
     """The windows seen so far, by sailor, spot and boat, until they end."""
@@ -31,18 +35,23 @@ class WindowWatch:
     def __init__(self, hass: HomeAssistant) -> None:
         """Start with nothing seen."""
         self.hass = hass
-        self._seen: dict[tuple[str, str, str], list[Window]] | None = None
+        # The best score seen for each window's start and end.
+        self._seen: dict[tuple[str, str, str], dict[Span, int]] = {}
 
     @callback
     def async_check(self, results: Results, wording: Wording | None) -> None:
         """Note the windows now, and announce each that's new or better."""
         now = dt_util.utcnow()
-        first = self._seen is None
-        seen = self._seen or {}
+        seen = self._seen
         for outlook in results.outlooks.values():
             for boat in outlook.boats:
                 key = (outlook.sailor.id, outlook.spot.id, boat.boat.id)
-                before = [window for window in seen.get(key, []) if window.end > now]
+                first = key not in seen
+                before = {
+                    span: best
+                    for span, best in seen.get(key, {}).items()
+                    if span[1] > now
+                }
                 windows = [
                     window
                     for day in boat.days
@@ -68,19 +77,19 @@ class WindowWatch:
                             ),
                         },
                     )
-                seen[key] = before + [
-                    window for window in windows if window not in before
-                ]
-        self._seen = seen
+                for window in windows:
+                    span = (window.start, window.end)
+                    before[span] = max(window.score, before.get(span, window.score))
+                seen[key] = before
 
 
-def _best(windows: list[Window], window: Window) -> int | None:
+def _best(seen: dict[Span, int], window: Window) -> int | None:
     """Return the best score of the windows that overlap one, if any do."""
     return max(
         (
-            other.score
-            for other in windows
-            if other.start < window.end and other.end > window.start
+            best
+            for (start, end), best in seen.items()
+            if start < window.end and end > window.start
         ),
         default=None,
     )

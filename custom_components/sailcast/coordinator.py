@@ -1047,10 +1047,13 @@ class AccuracyCoordinator(SourceCoordinator[dict[str, Accuracy]]):
         for spot in self.profiles.spots.values():
             sources = wind_sources(spot)
             kept = old.get(spot.id)
-            if kept and any(
-                (source.kind, source.station) == (kept.kind, kept.station)
+            if kept and not any(
+                (source.kind, _stored_station(source)) == (kept.kind, kept.station)
                 for source in sources
             ):
+                # From a source the spot no longer has.
+                kept = None
+            if kept:
                 found[spot.id] = kept
             tried = max(
                 (
@@ -1085,19 +1088,30 @@ class AccuracyCoordinator(SourceCoordinator[dict[str, Accuracy]]):
     ) -> Accuracy | None:
         """Return how the models did against the first source with enough readings."""
         start = now - timedelta(days=open_meteo.PREVIOUS_DAYS)
+        failed: ProviderError | None = None
         for source in sources:
-            measured = await self._async_measured(source, start, now)
+            try:
+                measured = await self._async_measured(source, start, now)
+            except ProviderError as err:
+                # The next source may still have readings; try this one again soon.
+                failed = failed or err
+                continue
             if not measured:
                 continue
             forecast = await open_meteo.async_get_previous(
                 self.session, source.point, sea=source.sea
             )
             self.budget.add(open_meteo.previous_calls(1))
-            station = None if source.kind == SENSORS else source.station
             if accuracy := compare(
-                forecast, measured, kind=source.kind, station=station, now=now
+                forecast,
+                measured,
+                kind=source.kind,
+                station=_stored_station(source),
+                now=now,
             ):
                 return accuracy
+        if failed:
+            raise failed
         return None
 
     async def _async_measured(
@@ -1110,8 +1124,9 @@ class AccuracyCoordinator(SourceCoordinator[dict[str, Accuracy]]):
             )
         readings: tuple[Reading, ...]
         if source.kind == BUOY:
-            readings = await ndbc.async_get_wind_history(
-                self.session, source.station or ""
+            text = await ndbc.async_get_whole_file(self.session, source.station or "")
+            readings = await self.hass.async_add_executor_job(
+                ndbc.parse_wind_history, text
             )
             height = await self.observations.async_height(source.station or "")
             readings = ndbc.at_standard_height(
@@ -1306,6 +1321,11 @@ class ResultsCoordinator(DataUpdateCoordinator[Results]):
             )
         }
         return compute(self.profiles, conditions, hours)
+
+
+def _stored_station(source: WindSource) -> str | None:
+    """Return a source's station as an accuracy keeps it: none for sensors."""
+    return None if source.kind == SENSORS else source.station
 
 
 @dataclass

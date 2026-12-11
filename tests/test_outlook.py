@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
+
+import pytest
 
 from custom_components.sailcast.outlook import BoatOutlook, SpotConditions, outlook
 from custom_components.sailcast.profiles import (
@@ -16,7 +19,7 @@ from custom_components.sailcast.profiles import (
     Spot,
     WaterType,
 )
-from custom_components.sailcast.providers import Tides
+from custom_components.sailcast.providers import TideEvent, Tides
 from custom_components.sailcast.timeline import Daylight, Hour, daylight
 from custom_components.sailcast.week import week
 
@@ -288,11 +291,12 @@ def test_too_shallow_for_a_deep_boat() -> None:
     by_boat = {item.boat.id: item for item in found.boats}
     # 0.5 m deep, a 1.6 m draft and the 0.3 m margin need the tide above
     # 1.4 m: from 5 AM to 7 PM it isn't, so the only windows would be in the
-    # dark, which an unlit boat can't use.
+    # dark, which an unlit boat can't use. The 4 AM hour starts with enough
+    # but ends without; the 8 PM hour starts with enough and the tide rises.
     levels = [item.rating.level.key for item in by_boat[deep.id].hours]
     assert levels[12] == "not_recommended"
-    assert levels[5] == levels[19] == "not_recommended"
-    assert levels[4] == levels[20] == "good"
+    assert levels[4] == levels[5] == levels[19] == "not_recommended"
+    assert levels[3] == levels[20] == "good"
     assert "too_shallow" in [
         reason.key for reason in by_boat[deep.id].hours[12].rating.reasons
     ]
@@ -300,6 +304,36 @@ def test_too_shallow_for_a_deep_boat() -> None:
     assert spans(by_boat[UNLIT.id]) != []
     # The sizes' own ratings don't know any boat's draft.
     assert found.sizes[SizeClass.CRUISER][12].level.key == "good"
+
+
+def test_shallow_until_the_hour_ends() -> None:
+    """An hour needs enough water until it ends, and through a low tide inside it."""
+    deep = Boat(
+        id="boat_deep",
+        name="Deep",
+        size_class=SizeClass.CRUISER,
+        length=10.4,
+        draft=1.6,
+    )
+    crew = Sailor(
+        id="sailor_alex",
+        name="Alex",
+        skill=Skill.INTERMEDIATE,
+        boats=(deep.id,),
+        week={"sat": ALL_DAY},
+    )
+    falling = tidal()
+    # The tide falls from 1.6 m at 4 AM to 1.4 m at 5 AM, over 0.5 m of depth.
+    assert falling.water(falling.hours[4]) == pytest.approx(0.5 + 1.4)
+    # At 8 PM it rises from 1.6 m, but a low of 1.3 m at 8:30 leaves 1.8 m of
+    # water, under the 1.6 m draft and the margin.
+    hour = falling.hours[20]
+    low = TideEvent(hour.start + timedelta(minutes=30), 1.3, high=False)
+    dipping = dataclasses.replace(falling, tide_events=(low,))
+    assert dipping.water(hour) == pytest.approx(0.5 + 1.3)
+    found = outlook(crew, dipping, {deep.id: deep})
+    assert found.boats[0].hours[20].rating.level.key == "not_recommended"
+    assert found.boats[0].hours[21].rating.level.key == "good"
 
 
 def test_depth_needs_a_chart_datum() -> None:

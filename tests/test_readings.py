@@ -94,12 +94,36 @@ def test_buoy_file_without_header() -> None:
 async def test_buoy_reads_only_the_start(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
 ) -> None:
-    """Only the first 8 KB is asked for, and only that much is read."""
+    """Only the first 16 KB is asked for, and only that much is read."""
     aioclient_mock.get(ndbc.REALTIME_URL.format(station="46258"), text=BUOY * 5)
     readings = await ndbc.async_get_readings(async_get_clientsession(hass), "46258")
     assert readings.get("wave_height").value == 1.4  # type: ignore[union-attr]
     _, _, _, headers = aioclient_mock.mock_calls[0]
-    assert headers["Range"] == "bytes=0-8191"
+    assert headers["Range"] == "bytes=0-16383"
+
+
+async def test_buoy_reads_twelve_hours_of_wind(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """A station that reports every 6 minutes still gives 12 hours of wind."""
+    head = (
+        "#YY  MM DD hh mm WDIR WSPD GST  WVHT   DPD   APD MWD   PRES  ATMP  WTMP"
+        "  DEWP  VIS PTDY  TIDE\n"
+        "#yr  mo dy hr mn degT m/s  m/s     m   sec   sec degT   hPa  degC  degC"
+        "  degC  nmi  hPa    ft\n"
+    )
+    newest = datetime(2026, 11, 2, 22, 36, tzinfo=UTC)
+    rows = "".join(
+        f"{time:%Y %m %d %H %M} 270  5.0  7.0    MM    MM    MM  MM 1018.5"
+        "    MM  22.9    MM   MM   MM    MM\n"
+        for step in range(14 * 10)
+        if (time := newest - timedelta(minutes=6 * step))
+    )
+    aioclient_mock.get(ndbc.REALTIME_URL.format(station="SDBC1"), text=head + rows)
+    readings = await ndbc.async_get_readings(async_get_clientsession(hass), "SDBC1")
+    wind = readings.history["wind"]
+    assert wind[-1].time == newest
+    assert newest - wind[0].time == timedelta(hours=12)
 
 
 # A station page's details, as NDBC writes them.

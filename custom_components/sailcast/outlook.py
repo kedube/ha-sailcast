@@ -66,10 +66,24 @@ class SpotConditions:
         return self.tides is not None and self.tides.datum not in UNCHARTED
 
     def water(self, hour: Hour) -> float | None:
-        """Return the water at the spot's least depth in an hour (m), if known."""
+        """Return the least water at the spot's least depth in an hour (m), if known.
+
+        The tide only rises or falls between its turning points, so its lowest
+        in the hour is at the start, at the end or at a low tide in between.
+        """
         if self.spot.depth is None or hour.tide_height is None or not self.charted:
             return None
-        return self.spot.depth + hour.tide_height
+        end = hour.start + HOUR
+        heights = [hour.tide_height]
+        after = self.index_at(end)
+        if after is not None and (height := self.hours[after].tide_height) is not None:
+            heights.append(height)
+        heights.extend(
+            event.height
+            for event in self.tide_events
+            if not event.high and hour.start < event.time < end
+        )
+        return self.spot.depth + min(heights)
 
     def index_at(self, when: datetime) -> int | None:
         """Return the index of the hour that contains a time."""

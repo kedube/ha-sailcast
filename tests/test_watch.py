@@ -79,6 +79,37 @@ async def test_new_and_better_windows(
     assert [event.data["score"] for event in found] == [82, 65, 86]
 
 
+async def test_late_forecast_only_noted(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """A forecast that comes after SailCast starts has its windows only noted."""
+    freezer.move_to(RECORDED)
+    found = async_capture_events(hass, EVENT_WINDOW_FOUND)
+    watch = WindowWatch(hass)
+    # No forecast yet, so no outlooks at all.
+    watch.async_check(SimpleNamespace(outlooks={}), None)
+    watch.async_check(results(window(70)), None)
+    await hass.async_block_till_done()
+    assert found == []
+    watch.async_check(results(window(82)), None)
+    await hass.async_block_till_done()
+    assert [(event.data["score"], event.data["previous_score"]) for event in found] == [
+        (82, 70)
+    ]
+
+
+async def test_small_changes_dont_pile_up(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """A window whose average moves a little each update is kept once."""
+    freezer.move_to(RECORDED)
+    watch = WindowWatch(hass)
+    for step in range(200):
+        moving = Window(SATURDAY, SATURDAY + timedelta(hours=3), 70 + step / 1000, 3)
+        watch.async_check(results(moving), None)
+    assert [len(spans) for spans in watch._seen.values()] == [1]
+
+
 async def test_message_in_home_assistant_language(
     hass: HomeAssistant, loaded: MockConfigEntry
 ) -> None:

@@ -1,10 +1,11 @@
 """NDBC: readings from buoys and coastal stations, and where they are.
 
 Each station's realtime file holds 45 days, newest first. NDBC answers range
-requests, so SailCast reads only the first 8 KB, which is the last several
-hours. "MM" means missing, as do NaN and infinite values. Fields arrive on
-their own schedules, so each field's newest value is kept with its own time,
-and the wind's, gusts' and direction's earlier ones too, for the day chart.
+requests, so SailCast reads only the first 16 KB: at least the last 12
+hours, even from stations that report every 6 minutes. "MM" means missing,
+as do NaN and infinite values. Fields arrive on their own schedules, so each
+field's newest value is kept with its own time, and the wind's, gusts' and
+direction's earlier ones too, for the day chart.
 
 Forecasts give the wind 10 m above the water, but a buoy's anemometer is
 about 3 to 5 m up, where the wind is some 8 to 12% lighter, and a pier's can
@@ -38,7 +39,7 @@ from . import (
 STATIONS_URL: Final = "https://www.ndbc.noaa.gov/activestations.xml"
 REALTIME_URL: Final = "https://www.ndbc.noaa.gov/data/realtime2/{station}.txt"
 STATION_PAGE_URL: Final = "https://www.ndbc.noaa.gov/station_page.php?station={station}"
-READ_BYTES: Final = 8192
+READ_BYTES: Final = 16384
 # A whole realtime file, 45 days of readings every 10 minutes, is under 1 MB.
 FILE_BYTES: Final = 4 * 1024 * 1024
 PAGE_BYTES: Final = 262_144
@@ -95,19 +96,18 @@ async def async_get_readings(session: aiohttp.ClientSession, station: str) -> Re
     return parse_readings(body.decode("ascii", "replace"))
 
 
-async def async_get_wind_history(
-    session: aiohttp.ClientSession, station: str
-) -> tuple[Reading, ...]:
-    """Return every wind reading in a station's realtime file, oldest first.
+async def async_get_whole_file(session: aiohttp.ClientSession, station: str) -> str:
+    """Return a station's whole realtime file, some 45 days.
 
-    That's the whole file, some 45 days, so it's asked for once a day at most.
+    It's asked for once a day at most. Its thousands of rows are read with
+    parse_wind_history in a worker thread.
     """
     body = await fetch_bytes(
         session,
         REALTIME_URL.format(station=quote(station.upper(), safe="")),
         limit=FILE_BYTES,
     )
-    return parse_wind_history(body.decode("ascii", "replace"))
+    return body.decode("ascii", "replace")
 
 
 def parse_wind_history(text: str) -> tuple[Reading, ...]:
