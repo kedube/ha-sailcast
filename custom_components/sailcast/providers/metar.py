@@ -17,7 +17,15 @@ from typing import Any, Final
 
 import aiohttp
 
-from . import ProviderError, Reading, Readings, fetch_json, from_unix
+from . import (
+    HISTORY,
+    HISTORY_FIELDS,
+    ProviderError,
+    Reading,
+    Readings,
+    fetch_json,
+    from_unix,
+)
 
 STATIONINFO_URL: Final = "https://aviationweather.gov/api/data/stationinfo"
 METAR_URL: Final = "https://aviationweather.gov/api/data/metar"
@@ -73,9 +81,15 @@ def boxes(latitude: float, longitude: float, km: float) -> list[str]:
 async def async_get_reports(
     session: aiohttp.ClientSession, stations: Collection[str]
 ) -> dict[str, Readings]:
-    """Return each airport's latest report, by airport."""
+    """Return each airport's latest report, by airport, with the hours before."""
     payload = await fetch_json(
-        session, METAR_URL, {"ids": ",".join(sorted(stations)), "format": "json"}
+        session,
+        METAR_URL,
+        {
+            "ids": ",".join(sorted(stations)),
+            "format": "json",
+            "hours": str(int(HISTORY.total_seconds() // 3600)),
+        },
     )
     return parse_reports(payload)
 
@@ -111,8 +125,21 @@ def parse_airports(payload: Any) -> list[Airport]:
     return airports
 
 
+async def async_get_wind_history(
+    session: aiohttp.ClientSession, station: str, hours: int
+) -> tuple[Reading, ...]:
+    """Return an airport's reported wind over the past hours, oldest first."""
+    payload = await fetch_json(
+        session,
+        METAR_URL,
+        {"ids": station, "format": "json", "hours": str(hours)},
+    )
+    readings = parse_reports(payload).get(station)
+    return readings.history.get("wind", ()) if readings else ()
+
+
 def parse_reports(payload: Any) -> dict[str, Readings]:
-    """Read reports, keeping each airport's newest.
+    """Read reports, keeping each airport's newest, and its wind before that.
 
     An empty answer, for airports with no recent report, is no reports.
     """
@@ -120,21 +147,31 @@ def parse_reports(payload: Any) -> dict[str, Readings]:
         return {}
     if not isinstance(payload, list):
         raise ProviderError("aviationweather.gov sent no list of reports")
-    newest: dict[str, dict[str, Any]] = {}
+    by_station: dict[str, list[dict[str, Any]]] = {}
     for report in payload:
         if not isinstance(report, dict) or not isinstance(report.get("obsTime"), int):
             continue
         station = report.get("icaoId")
         if not isinstance(station, str) or not station:
             continue
-        if report["obsTime"] > newest.get(station, {}).get("obsTime", 0):
-            newest[station] = report
+        by_station.setdefault(station, []).append(report)
     readings = {}
-    for station, report in newest.items():
-        try:
-            readings[station] = _readings(report)
-        except ValueError:
+    for station, reports in by_station.items():
+        found = []
+        for report in sorted(reports, key=lambda item: item["obsTime"]):
+            try:
+                found.append(_readings(report))
+            except ValueError:
+                continue
+        if not found:
             continue
+        history = {
+            key: tuple(item.fields[key] for item in found if key in item.fields)
+            for key in HISTORY_FIELDS
+        }
+        readings[station] = Readings(
+            found[-1].fields, {key: items for key, items in history.items() if items}
+        )
     return readings
 
 

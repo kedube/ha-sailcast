@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 import json
 import math
 import re
@@ -270,6 +270,133 @@ def test_canadian_warnings() -> None:
     )
     assert all(alerts.applies(alert, alerts.key(whole) or "") for alert in found)
     assert not alerts.applies(found[0], "eccc:m0000053/Somewhere else")
+
+
+def test_canadian_forecast() -> None:
+    """Canada's written forecast, in English and French, on the days it's about."""
+    text = eccc.parse_forecast(fixture("eccc_area_m0000053"))
+    assert text is not None
+    assert text.provider == "eccc"
+    assert text.issued == datetime(2026, 11, 3, 14, 0, tzinfo=UTC)
+    regular, *extended = text.periods
+    # The regular forecast is about the day it's issued and the next, wind first.
+    assert regular.dates == (date(2026, 11, 3), date(2026, 11, 4))
+    assert regular.name == {
+        "en": "Today Tonight and Wednesday",
+        "fr": "Aujourd'hui cette nuit et mercredi",
+    }
+    assert regular.text["en"].startswith("Wind light increasing")
+    assert regular.text["en"].endswith("Temperatures near plus 11.")
+    assert regular.text["fr"].startswith("Vent léger")
+    assert [(period.name["en"], period.dates) for period in extended] == [
+        ("Thursday", (date(2026, 11, 5),)),
+        ("Friday", (date(2026, 11, 6),)),
+        ("Saturday", (date(2026, 11, 7),)),
+    ]
+    assert text.on(date(2026, 11, 4)) == [regular]
+    assert extended[0].name["fr"] == "Jeudi"
+
+
+def _split_area(regular_issued: str, extended_issued: str) -> dict[str, Any]:
+    """Return a made-up area split in two parts, as ECCC sends it."""
+
+    def words(en: str, fr: str) -> dict[str, str]:
+        return {"en": en, "fr": fr}
+
+    def part(name: str, wind: str) -> dict[str, Any]:
+        return {
+            "name": words(name, f"{name} (fr)"),
+            "weatherCondition": {
+                "periodOfCoverage": words(
+                    "Tonight and Friday.", "ce soir et vendredi."
+                ),
+                "airTemperature": words("Temperatures near zero.", "Près de zéro."),
+                "wind": words(wind, f"Vent {wind}"),
+            },
+        }
+
+    return {
+        "properties": {
+            "regularForecast": {
+                "issuedDatetimeLocal": regular_issued,
+                "locations": [
+                    part("Made-up Bay - northern half", "Wind north 15 knots."),
+                    part("Made-up Bay - southern half", "Wind south 10 knots."),
+                ],
+            },
+            "extendedForecast": {
+                "issuedDatetimeLocal": extended_issued,
+                "locations": [
+                    {
+                        "name": words(name, name),
+                        "weatherCondition": {
+                            "forecastPeriods": [
+                                {
+                                    "name": words(day, day),
+                                    "value": words(f"{name} {day}.", f"{name} {day}."),
+                                }
+                                for day in ("Friday", "Saturday", "Sunday")
+                            ]
+                        },
+                    }
+                    for name in (
+                        "Made-up Bay - northern half",
+                        "Made-up Bay - southern half",
+                    )
+                ],
+            },
+        }
+    }
+
+
+def test_canadian_forecast_for_a_part() -> None:
+    """A split area's forecast is the spot's part, or every part, by name.
+
+    The extended forecast can be a day older than the regular one, so its
+    days are counted from its own issue, and a day both cover is the
+    regular forecast's.
+    """
+    area = _split_area("2026-12-10T17:00:00-05:00", "2026-12-09T15:30:00-05:00")
+    south = eccc.parse_forecast(area, "Made-up Bay - southern half")
+    assert south is not None
+    assert south.issued == datetime(2026, 12, 10, 22, 0, tzinfo=UTC)
+    regular, *extended = south.periods
+    assert regular.name == {"en": "Tonight and Friday", "fr": "Ce soir et vendredi"}
+    assert regular.text["en"] == "Wind south 10 knots. Temperatures near zero."
+    assert [(period.name["en"], period.dates[0].day) for period in extended] == [
+        ("Saturday", 12),
+        ("Sunday", 13),
+    ]
+    assert extended[0].text["en"] == "Made-up Bay - southern half Saturday."
+    whole = eccc.parse_forecast(area)
+    assert whole is not None
+    assert [period.name["en"] for period in whole.periods[:2]] == [
+        "Made-up Bay - northern half: Tonight and Friday",
+        "Made-up Bay - southern half: Tonight and Friday",
+    ]
+    # Every part's days would say much the same, so the whole area has the first's.
+    assert len(whole.periods) == 4
+    assert eccc.parse_forecast(area, "Somewhere else") is None
+    # Out of season, an area has no forecast.
+    assert eccc.parse_forecast({"properties": {"regularForecast": {}}}) is None
+    with pytest.raises(ProviderError):
+        eccc.parse_forecast(
+            {"properties": {"regularForecast": {"issuedDatetimeLocal": "soon"}}}
+        )
+
+
+def test_written_forecast_keys() -> None:
+    """A spot's written forecast comes from its NWS zone or Canadian area."""
+
+    def spot(source: str | None) -> Any:
+        return SimpleNamespace(marine_zone=source, latitude=44.63, longitude=-63.55)
+
+    assert alerts.text_key(spot("PZZ740")) == "PZZ740"
+    assert alerts.text_key(spot("eccc:m0000053")) == "eccc:m0000053"
+    assert alerts.text_key(spot("eccc:m1/Part")) == "eccc:m1/Part"
+    assert alerts.text_key(spot("nws")) is None
+    assert alerts.text_key(spot("meteoalarm")) is None
+    assert alerts.text_key(spot(None)) is None
 
 
 def test_warning_groups_abroad() -> None:

@@ -3,7 +3,8 @@
 With the AI option on, the panel asks for the selected sailor's briefing when
 it opens. SailCast sends Home Assistant's AI task the week at every spot in
 each of the sailor's boats: conditions, ratings, sailing windows, official
-warnings, its own advice and the spots' notes, in the reader's units (see
+warnings, its own advice, the forecaster's written marine forecast and the
+spots' notes, in the reader's units (see
 ai.week_data). The AI answers in a fixed form: a headline, a summary that
 compares the days, spots and boats, up to three picks, a note for each day,
 and when to check again.
@@ -89,6 +90,10 @@ notes, and don't make up numbers.
 Never contradict or soften them, never call conditions safer than rated, and \
 never suggest sailing in an hour rated caution, not recommended or dangerous.
 - If there are official warnings, name them first, with when they apply.
+- "official_forecast" is the forecaster's own written marine forecast for \
+the spot's zone. Where it differs from SailCast's conditions, such as \
+stronger wind or a front arriving sooner, say so, but it never changes a \
+rating or a window.
 - Compare the days, spots and boats: say which is the best choice and why, \
 and what the trade-offs are, such as wind building or dropping, gusts, waves, \
 rain or cold. Say where the forecast is uncertain (confidence medium or low).

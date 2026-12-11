@@ -3,7 +3,9 @@
 The forecast is fetched hourly, marine data every three hours, the ensemble's
 spread every six, tide and current predictions once a day (kept on disk), and
 NWS warnings every five minutes. Buoys are read every 20 minutes and airports
-every 30, with an hourly forecast where they are. Whenever one of them
+every 30, with an hourly forecast where they are, and the forecaster's
+written marine forecast hourly. How each model did lately at each spot is
+worked out once a day (see accuracy.py), for the panel only. Whenever one of them
 changes, and at the top of each hour, the results are worked out again in a
 worker thread, with your own sensors' latest readings. So they are after a
 lightning strike close to a spot, and when its half hour is over (see
@@ -30,6 +32,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from . import alerts as alert_sources, tides as tide_sources
+from .accuracy import Accuracy, compare, hourly
 from .briefing import DATA_BRIEFINGS, Briefings
 from .const import CONF_WORLDTIDES_KEY, DOMAIN
 from .lightning import Strikes
@@ -39,7 +42,9 @@ from .outlook import Results, SpotConditions, compute
 from .planner import Planner
 from .profiles import DayHours, Profiles, Spot
 from .providers import (
+    MarineText,
     ProviderError,
+    Reading,
     Readings,
     TideEvent,
     Tides,
@@ -56,6 +61,7 @@ from .regions import DATA_REGIONS, FIRST_RETRY, RETRY_AFTER, Regions
 from .shoreline import DATA_SHORELINES, Shoreline, Shorelines
 from .storage import SailCastStore
 from .timeline import Alert, build, daylight, localize
+from .watch import WindowWatch
 from .wording import Wording
 
 LOGGER = logging.getLogger(__package__)
@@ -65,6 +71,10 @@ SLOW_FORECAST_INTERVAL: Final = timedelta(hours=3)
 MARINE_INTERVAL: Final = timedelta(hours=3)
 PREDICTION_INTERVAL: Final = timedelta(hours=1)
 ALERT_INTERVAL: Final = timedelta(minutes=5)
+TEXT_INTERVAL: Final = timedelta(hours=1)
+# A written forecast is shown for this long after it was issued, even while
+# a newer one can't be fetched; after that it's too old to go by.
+TEXT_KEPT: Final = timedelta(days=1)
 # How long a warnings update waits for MeteoAlarm's regions, in seconds. The
 # first download can take minutes, so it carries on in the background.
 REGIONS_WAIT: Final = 10
@@ -91,6 +101,11 @@ KEY_RETRY: Final = timedelta(hours=6)
 # A newer reading moves on when a source was last heard from in steps this
 # long, so the times aren't written to disk with every reading.
 HEARD_STEP: Final = timedelta(hours=1)
+
+ACCURACY_KEY: Final = f"{DOMAIN}.accuracy"
+# How often to check whether a spot's accuracy is due, and how often it is.
+ACCURACY_INTERVAL: Final = timedelta(hours=6)
+ACCURACY_EVERY: Final = timedelta(days=1)
 
 DATA_SAVED: HassKey[Saved] = HassKey(f"{DOMAIN}_saved")
 
@@ -292,7 +307,7 @@ class SourceCoordinator[DataT](DataUpdateCoordinator[DataT]):
 
 
 class ForecastCoordinator(SourceCoordinator[dict[str, open_meteo.Forecast]]):
-    """The three models' forecast for every spot, in one request."""
+    """The models' forecast for every spot, in one request."""
 
     def __init__(
         self,
@@ -493,7 +508,7 @@ class ObservationCoordinator(SourceCoordinator[Observed]):
                 self.failing.setdefault(station.key, now)
                 continue
             readings[station.key] = ndbc.at_standard_height(
-                found, await self._async_height(station.id)
+                found, await self.async_height(station.id)
             )
             self._fetched[station.key] = now
             self.failing.pop(station.key, None)
@@ -521,7 +536,7 @@ class ObservationCoordinator(SourceCoordinator[Observed]):
         forecasts, marine = await self._async_forecasts(wanted, old, now)
         return Observed(readings, forecasts, marine)
 
-    async def _async_height(self, buoy: str) -> float | None:
+    async def async_height(self, buoy: str) -> float | None:
         """Return a buoy's anemometer height, looking it up the first time.
 
         A page that couldn't be fetched is asked for again next time.
@@ -928,6 +943,195 @@ class AlertCoordinator(SourceCoordinator[tuple[Alert, ...]]):
             await self.async_request_refresh()
 
 
+class TextCoordinator(SourceCoordinator[dict[str, MarineText | None]]):
+    """The forecaster's written marine forecast for each NWS zone and Canadian area.
+
+    One request each, hourly. Where one fails, the forecast it last gave is
+    kept; a spot's conditions leave it out once it's more than a day old. A
+    zone with no written forecast, such as an open lake's, is kept as None.
+    """
+
+    def __init__(
+        self, hass: HomeAssistant, entry: ConfigEntry, profiles: Profiles
+    ) -> None:
+        """Set up the written forecasts."""
+        super().__init__(hass, entry, profiles, "written forecasts", TEXT_INTERVAL)
+
+    async def _async_update_data(self) -> dict[str, MarineText | None]:
+        keys = sorted(
+            {
+                kept
+                for spot in self.profiles.spots.values()
+                if (kept := alert_sources.text_key(spot))
+            }
+        )
+        old = self.data or {}
+        found: dict[str, MarineText | None] = {}
+        failures: list[str] = []
+        for kept in keys:
+            try:
+                found[kept] = await alert_sources.async_fetch_text(self.session, kept)
+            except ProviderError as err:
+                failures.append(str(err))
+                found[kept] = old.get(kept)
+        if failures and len(failures) == len(keys):
+            raise UpdateFailed(f"Couldn't get the written forecast: {failures[0]}")
+        return found
+
+
+@dataclass(frozen=True, slots=True)
+class WindSource:
+    """Where a spot's wind readings for its accuracy come from."""
+
+    kind: str
+    station: str | None
+    point: tuple[float, float]
+    sea: bool
+
+
+def wind_sources(spot: Spot) -> list[WindSource]:
+    """Return a spot's sources of wind readings, best first.
+
+    Your sensors are at the spot, so the forecast there is the spot's; a
+    buoy's and an airport's is where each is, from the sea or land.
+    """
+    found = []
+    if (wind := spot.reading_sensors.get("wind")) is not None:
+        found.append(WindSource(SENSORS, wind, (spot.latitude, spot.longitude), True))
+    for kind, station, sea in ((BUOY, spot.buoy, True), (AIRPORT, spot.airport, False)):
+        if station and (point := spot.source_points.get(kind)) is not None:
+            found.append(WindSource(kind, station, point, sea))
+    return found
+
+
+class AccuracyCoordinator(SourceCoordinator[dict[str, Accuracy]]):
+    """How each model did lately at each spot with wind readings, by spot.
+
+    Each spot's is worked out once a day, from its best source of readings
+    that has enough, and kept on disk, so a restart doesn't fetch it again.
+    It's for the panel only; nothing is rated from it. Your sensors' source
+    is the wind sensor's entity ID, which is shown as "your sensors".
+    """
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        profiles: Profiles,
+        budget: Budget,
+        observations: ObservationCoordinator,
+    ) -> None:
+        """Set up the accuracy."""
+        super().__init__(hass, entry, profiles, "accuracy", ACCURACY_INTERVAL)
+        self.budget = budget
+        self.observations = observations
+        self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, ACCURACY_KEY)
+        self._loaded = False
+        # When each spot was last worked out, even without enough readings.
+        self._tried: dict[str, datetime] = {}
+
+    async def _async_update_data(self) -> dict[str, Accuracy]:
+        if not self._loaded:
+            stored = await self._store.async_load() or {}
+            self.data = {}
+            for spot_id, item in stored.get("spots", {}).items():
+                try:
+                    self.data[spot_id] = Accuracy.from_dict(item)
+                except KeyError, TypeError, ValueError:
+                    continue
+            self._loaded = True
+        now = dt_util.utcnow()
+        old = self.data or {}
+        found: dict[str, Accuracy] = {}
+        attempts = failures = 0
+        for spot in self.profiles.spots.values():
+            sources = wind_sources(spot)
+            kept = old.get(spot.id)
+            if kept and any(
+                (source.kind, source.station) == (kept.kind, kept.station)
+                for source in sources
+            ):
+                found[spot.id] = kept
+            tried = max(
+                (
+                    when
+                    for when in (kept and kept.made, self._tried.get(spot.id))
+                    if when
+                ),
+                default=None,
+            )
+            if not sources or (tried and now - tried < ACCURACY_EVERY):
+                continue
+            attempts += 1
+            try:
+                accuracy = await self._async_spot(sources, now)
+            except ProviderError as err:
+                failures += 1
+                LOGGER.debug("Couldn't work out %s's accuracy: %s", spot.name, err)
+                continue
+            self._tried[spot.id] = now
+            if accuracy is not None:
+                found[spot.id] = accuracy
+        if found != old:
+            await self._store.async_save(
+                {"spots": {key: item.as_dict() for key, item in found.items()}}
+            )
+        if attempts and failures == attempts:
+            raise UpdateFailed("Couldn't work out how the models did")
+        return found
+
+    async def _async_spot(
+        self, sources: list[WindSource], now: datetime
+    ) -> Accuracy | None:
+        """Return how the models did against the first source with enough readings."""
+        start = now - timedelta(days=open_meteo.PREVIOUS_DAYS)
+        for source in sources:
+            measured = await self._async_measured(source, start, now)
+            if not measured:
+                continue
+            forecast = await open_meteo.async_get_previous(
+                self.session, source.point, sea=source.sea
+            )
+            self.budget.add(open_meteo.previous_calls(1))
+            station = None if source.kind == SENSORS else source.station
+            if accuracy := compare(
+                forecast, measured, kind=source.kind, station=station, now=now
+            ):
+                return accuracy
+        return None
+
+    async def _async_measured(
+        self, source: WindSource, start: datetime, now: datetime
+    ) -> dict[datetime, float]:
+        """Return the wind measured at a source each hour, at 10 m where known."""
+        if source.kind == SENSORS:
+            return await ha_entity.async_hourly_wind(
+                self.hass, source.station or "", start, now
+            )
+        readings: tuple[Reading, ...]
+        if source.kind == BUOY:
+            readings = await ndbc.async_get_wind_history(
+                self.session, source.station or ""
+            )
+            height = await self.observations.async_height(source.station or "")
+            readings = ndbc.at_standard_height(
+                Readings(history={"wind": readings}), height
+            ).history.get("wind", ())
+        else:
+            readings = await metar.async_get_wind_history(
+                self.session,
+                source.station or "",
+                open_meteo.PREVIOUS_DAYS * 24,
+            )
+        return hourly([reading for reading in readings if reading.time >= start])
+
+
+async def async_remove_accuracy(hass: HomeAssistant) -> None:
+    """Delete the saved accuracy, when SailCast is deleted."""
+    store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, ACCURACY_KEY)
+    await store.async_remove()
+
+
 def _identity(alert: Alert) -> tuple[str, str, datetime]:
     """Return what makes a warning the same one when it's sent again, changed."""
     return alert.zone, alert.event, alert.start
@@ -1114,6 +1318,8 @@ class Sources:
     alerts: AlertCoordinator
     spread: SpreadCoordinator
     observations: ObservationCoordinator
+    texts: TextCoordinator
+    accuracy: AccuracyCoordinator
     shorelines: Shorelines
 
     @property
@@ -1126,6 +1332,7 @@ class Sources:
             self.alerts,
             self.spread,
             self.observations,
+            self.texts,
         )
 
     def shoreline(self, spot: Spot) -> Shoreline | None:
@@ -1197,6 +1404,9 @@ class Sources:
         shoreline = self.shoreline(spot)
         measured = shoreline if shoreline and shoreline.on_water else None
         observations = self.readings(spot, sensors)
+        text = (self.texts.data or {}).get(alert_sources.text_key(spot) or "")
+        if text and now - text.issued >= TEXT_KEPT:
+            text = None
         hours, adjustments = localize(
             hours,
             now=now,
@@ -1220,6 +1430,7 @@ class Sources:
             observations=observations,
             adjustments=adjustments,
             shoreline=shoreline,
+            marine_text=text,
         )
 
 
@@ -1244,6 +1455,7 @@ class SailCastData:
     sources: Sources
     results: ResultsCoordinator
     planner: Planner
+    watch: WindowWatch
     briefings: Briefings
     saved: Saved
 
@@ -1261,13 +1473,16 @@ class SailCastData:
         """
         saved = get_saved(hass)
         budget = saved.budget
+        observations = ObservationCoordinator(hass, entry, profiles, budget)
         sources = Sources(
             forecast=ForecastCoordinator(hass, entry, profiles, budget),
             marine=MarineCoordinator(hass, entry, profiles, budget),
             predictions=PredictionCoordinator(hass, entry, profiles, budget),
             alerts=AlertCoordinator(hass, entry, profiles),
             spread=SpreadCoordinator(hass, entry, profiles, budget),
-            observations=ObservationCoordinator(hass, entry, profiles, budget),
+            observations=observations,
+            texts=TextCoordinator(hass, entry, profiles),
+            accuracy=AccuracyCoordinator(hass, entry, profiles, budget, observations),
             shorelines=hass.data.setdefault(DATA_SHORELINES, Shorelines(hass)),
         )
         results = ResultsCoordinator(
@@ -1279,6 +1494,7 @@ class SailCastData:
             sources=sources,
             results=results,
             planner=Planner(hass, store, profiles, results),
+            watch=WindowWatch(hass),
             briefings=hass.data.setdefault(DATA_BRIEFINGS, Briefings(hass)),
             saved=saved,
         )

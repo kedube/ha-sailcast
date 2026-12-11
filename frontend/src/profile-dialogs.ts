@@ -10,6 +10,7 @@ import {
   define,
   editable,
   type EditedStretch,
+  errorText,
   fieldNumber,
   numberOrNull,
   saved,
@@ -19,13 +20,14 @@ import {
   value,
 } from "./dialog";
 import { compassKey, FEET_PER_METER, KM_PER_MILE, WEEKDAYS } from "./format";
-import { sliderRadius, wrapLongitude } from "./geo";
+import { parseCoordinates, sliderRadius, wrapLongitude } from "./geo";
 import { limitBars, skillBars } from "./settings";
 import "./spot-map";
 import type { StationMark } from "./spot-map";
 import { distanceText, positionText, savedSourceText } from "./text";
 import type {
   Comfort,
+  Place,
   SensorKey,
   Shoreline,
   SizeClass,
@@ -386,6 +388,10 @@ export class ScBoatDialog extends ProfileDialog {
     const length = boat
       ? fieldNumber(fmt.feet ? boat.length * FEET_PER_METER : boat.length, 1)
       : "";
+    const draft =
+      boat?.draft != null
+        ? fieldNumber(fmt.feet ? boat.draft * FEET_PER_METER : boat.draft, 1)
+        : "";
     return html`
       <label class="fld">
         <span class="lbl">${t("profile.name")}</span>
@@ -438,7 +444,20 @@ export class ScBoatDialog extends ProfileDialog {
           />
           ${this.err("length")}
         </label>
+        <label class="fld">
+          <span class="lbl">${t(fmt.feet ? "boat.draft_feet" : "boat.draft_meters")}</span>
+          <input
+            type="number"
+            name="draft"
+            min="0.1"
+            step="0.1"
+            inputmode="decimal"
+            .value=${draft}
+          />
+          ${this.err("draft")}
+        </label>
       </div>
+      <p class="hint">${t("boat.draft_hint")}</p>
       <div class="fld">
         <label class="check">
           <input type="checkbox" name="lights" ?checked=${boat?.lights ?? false} />
@@ -468,11 +487,19 @@ export class ScBoatDialog extends ProfileDialog {
       this.errors = { length: "length_out_of_range" };
       return this.t("error.check_fields");
     }
-    const meters = this.ctx.fmt.feet ? length / FEET_PER_METER : length;
+    const draft = numberOrNull(form, "draft");
+    if (draft !== null && draft <= 0) {
+      this.errors = { draft: "draft_out_of_range" };
+      return this.t("error.check_fields");
+    }
+    const feet = this.ctx.fmt.feet;
+    const meters = feet ? length / FEET_PER_METER : length;
     return this.save("boat", name, {
       size_class: value(form, "size_class"),
       length: Math.round(meters * 1000) / 1000,
       lights: ticked(form, "lights"),
+      draft:
+        draft === null ? null : Math.round((feet ? draft / FEET_PER_METER : draft) * 1000) / 1000,
     });
   }
 }
@@ -488,6 +515,10 @@ export class ScSpotDialog extends ProfileDialog {
     water: { state: true },
     exposed: { state: true },
     shore: { state: true },
+    findText: { state: true },
+    places: { state: true },
+    finding: { state: true },
+    findNote: { state: true },
   };
   declare latitude: number;
   declare longitude: number;
@@ -500,6 +531,13 @@ export class ScSpotDialog extends ProfileDialog {
   declare exposed: string[];
   /** The pin's shoreline: measured, being measured (null), or not to be had. */
   declare shore?: Shoreline | null | "failed";
+  /** What's typed in the place search: a name or coordinates. */
+  declare findText: string;
+  /** The places found by that name, to pick from. */
+  declare places?: Place[];
+  declare finding: boolean;
+  /** Why nothing was found, if it wasn't. */
+  declare findNote?: string;
   private lookup?: number;
   /** Whether someone picked the exposure by hand, which a moved pin leaves alone. */
   private exposedTouched = false;
@@ -512,6 +550,8 @@ export class ScSpotDialog extends ProfileDialog {
     super.connectedCallback();
     if (this.latitude !== undefined) return;
     const spot = this.spot;
+    this.findText = "";
+    this.finding = false;
     this.latitude = spot?.latitude ?? this.ctx.hass.config.latitude;
     this.longitude = spot?.longitude ?? this.ctx.hass.config.longitude;
     this.radius = spot?.radius ?? 15_000;
@@ -590,13 +630,112 @@ export class ScSpotDialog extends ProfileDialog {
   private touched: Partial<Record<SourceKey, true>> = {};
 
   private pinMoved(event: CustomEvent<{ latitude: number; longitude: number }>): void {
-    this.latitude = Math.round(event.detail.latitude * 100_000) / 100_000;
-    this.longitude = Math.round(wrapLongitude(event.detail.longitude) * 100_000) / 100_000;
+    this.movePin(event.detail.latitude, event.detail.longitude);
+  }
+
+  /** Put the pin somewhere, and look up what's near it once it rests. */
+  private movePin(latitude: number, longitude: number): void {
+    this.latitude = Math.round(latitude * 100_000) / 100_000;
+    this.longitude = Math.round(wrapLongitude(longitude) * 100_000) / 100_000;
     window.clearTimeout(this.lookup);
     this.lookup = window.setTimeout(() => {
       void this.suggest();
       void this.measure();
     }, 700);
+  }
+
+  /** Move the pin to typed coordinates, or find places by the name typed. */
+  private async find(): Promise<void> {
+    const text = this.findText.trim();
+    if (!text || this.finding) return;
+    const { t } = this.ctx;
+    const point = parseCoordinates(text, {
+      n: t("compass.n"),
+      e: t("compass.e"),
+      s: t("compass.s"),
+      w: t("compass.w"),
+    });
+    this.places = undefined;
+    this.findNote = undefined;
+    if (point) {
+      this.movePin(point[0], point[1]);
+      return;
+    }
+    if (text.length < 2) return;
+    this.finding = true;
+    try {
+      const places = await this.ctx.api.places(
+        text,
+        this.latitude,
+        this.longitude,
+        this.ctx.fmt.language,
+      );
+      if (this.findText.trim() !== text) return;
+      this.places = places;
+      if (!places.length) this.findNote = this.t("spot.find_none");
+    } catch (err) {
+      this.findNote = this.t("spot.find_failed", { message: errorText(err) });
+    } finally {
+      this.finding = false;
+    }
+  }
+
+  private findRow(): TemplateResult {
+    const { t } = this.ctx;
+    return html`<div class="find">
+        <input
+          type="search"
+          autocomplete="off"
+          enterkeyhint="search"
+          .value=${this.findText}
+          placeholder=${t("spot.find_placeholder")}
+          aria-label=${t("spot.find")}
+          aria-describedby="find-hint"
+          @input=${(event: Event) => (this.findText = (event.target as HTMLInputElement).value)}
+          @keydown=${(event: KeyboardEvent) => {
+            // Enter finds, rather than saving the spot.
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            void this.find();
+          }}
+        />
+        <button
+          type="button"
+          class="btn btn-text"
+          ?disabled=${this.finding}
+          @click=${() => void this.find()}
+        >
+          ${t("spot.find_button")}
+        </button>
+      </div>
+      ${
+        this.places?.length
+          ? html`<ul class="places" aria-label=${t("spot.find_results")}>
+              ${this.places.map(
+                (place) =>
+                  html`<li>
+                    <button
+                      type="button"
+                      @click=${() => {
+                        this.places = undefined;
+                        this.movePin(place.latitude, place.longitude);
+                      }}
+                    >
+                      <b>${place.name}</b
+                      >${place.detail ? html` <span>${place.detail}</span>` : nothing}
+                    </button>
+                  </li>`,
+              )}
+            </ul>`
+          : nothing
+      }
+      <span class="hint" id="find-hint" role="status"
+        >${
+          this.finding
+            ? t("spot.find_searching")
+            : (this.findNote ?? (this.places?.length ? t("spot.find_credit") : t("spot.find_hint")))
+        }</span
+      >`;
   }
 
   protected heading(): string {
@@ -684,6 +823,7 @@ export class ScSpotDialog extends ProfileDialog {
     return html`
       <div class="fld">
         <span class="lbl" id="pin-label">${t("spot.pin")}</span>
+        ${this.findRow()}
         <sc-spot-map
           .hass=${ctx.hass}
           .latitude=${this.latitude}
@@ -773,7 +913,7 @@ export class ScSpotDialog extends ProfileDialog {
           </fieldset>`,
       )}
       ${this.water === "river" || this.water === "lake" ? this.fetchField() : nothing}
-      ${SOURCES.map((key) => this.sourceSelect(key))}
+      ${SOURCES.map((key) => this.sourceSelect(key))} ${this.depthField()}
       <p class="hint">${this.found?.failed ? t("spot.sources_failed") : t("spot.sources_hint")}</p>
       ${this.sensorFields()}
       <label class="fld">
@@ -830,6 +970,24 @@ export class ScSpotDialog extends ProfileDialog {
       />
       <span class="hint">${t("spot.fetch_hint")}</span>
       ${this.err("fetch")}
+    </label>`;
+  }
+
+  /** The least depth on the way out, as the chart gives it, for boats' drafts. */
+  private depthField(): TemplateResult {
+    const { t, fmt } = this.ctx;
+    const depth = this.spot?.depth;
+    return html`<label class="fld">
+      <span class="lbl">${t(fmt.feet ? "spot.depth_feet" : "spot.depth_meters")}</span>
+      <input
+        type="number"
+        name="depth"
+        step="0.1"
+        inputmode="decimal"
+        .value=${depth == null ? "" : fieldNumber(fmt.feet ? depth * FEET_PER_METER : depth, 1)}
+      />
+      <span class="hint">${t("spot.depth_hint")}</span>
+      ${this.err("depth")}
     </label>`;
   }
 
@@ -915,6 +1073,7 @@ export class ScSpotDialog extends ProfileDialog {
       SENSORS.map(([key]) => [key, value(form, `sensor_${key}`)]).filter(([, id]) => id),
     );
     const fetch = numberOrNull(form, "fetch");
+    const depth = numberOrNull(form, "depth");
     return this.save("spot", name, {
       latitude: this.latitude,
       longitude: this.longitude,
@@ -931,6 +1090,10 @@ export class ScSpotDialog extends ProfileDialog {
       source_names: names,
       source_points: points,
       notes: value(form, "notes").trim(),
+      depth:
+        depth === null
+          ? null
+          : Math.round((this.ctx.fmt.feet ? depth / FEET_PER_METER : depth) * 1000) / 1000,
     });
   }
 }

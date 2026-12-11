@@ -183,7 +183,9 @@ def week_data(
     Each day has each spot's conditions and warnings, and for each boat its
     score, its ratings hour by hour as spans, and its windows. Windows get IDs
     the AI can refer to; the second value maps them to SailCast's own window.
-    With `detail`, the first days also have tides and SailCast's advice.
+    With `detail`, each day also has the forecaster's written marine
+    forecast, where there is one, and the first days tides and SailCast's
+    advice.
     """
     units = Units(hass)
     windows: dict[str, dict[str, Any]] = {}
@@ -265,15 +267,8 @@ def week_data(
                     if alert["event"] in warned
                 ],
             }
-            if soon and base["tides"]:
-                spot_day["tides"] = [
-                    {
-                        "time": units.clock(tide["time"]),
-                        "type": "high" if tide["high"] else "low",
-                        "height": units.height(tide["height"]),
-                    }
-                    for tide in base["tides"]
-                ]
+            if detail:
+                spot_day |= _details(base, units, soon=soon)
             spot_day["boats"] = spot_boats
             days.setdefault(
                 date,
@@ -375,6 +370,7 @@ def day_hours(
             }
             for tide in base["tides"]
         ],
+        "official_forecast": _written(base),
         "hours": [times[time] for time in sorted(times)],
     }
 
@@ -418,6 +414,35 @@ def _window(
     if window["direction"] is not None:
         found["wind_from"] = compass_point(window["direction"]).upper()
     return found
+
+
+def _details(day: Mapping[str, Any], units: Units, *, soon: bool) -> dict[str, Any]:
+    """Return a spot's written forecast for a day, and its tides if it's soon."""
+    found: dict[str, Any] = {}
+    if written := _written(day):
+        found["official_forecast"] = written
+    if soon and day["tides"]:
+        found["tides"] = [
+            {
+                "time": units.clock(tide["time"]),
+                "type": "high" if tide["high"] else "low",
+                "height": units.height(tide["height"]),
+            }
+            for tide in day["tides"]
+        ]
+    return found
+
+
+def _written(day: Mapping[str, Any]) -> list[dict[str, str]]:
+    """Return the forecaster's written forecast for a day, in English."""
+
+    def english(words: Mapping[str, str]) -> str:
+        return words.get("en") or next(iter(words.values()), "")
+
+    return [
+        {"period": english(period["name"]), "text": english(period["text"])}
+        for period in day["forecast_text"]
+    ]
 
 
 def _compass(direction: float | None) -> str | None:
@@ -550,7 +575,7 @@ class Units:
         for name, value in values.items():
             if name in ("time", "start", "end"):
                 converted[name] = self.clock(value)
-            elif name == "height":
+            elif name in ("height", "water", "draft"):
                 converted[name] = self.height(value)
             elif name == "temperature":
                 converted[name] = self.temperature(value)

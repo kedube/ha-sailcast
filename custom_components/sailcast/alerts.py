@@ -1,5 +1,8 @@
 """Where a spot's official warnings come from, and fetching them.
 
+The same source gives the forecaster's written marine forecast, for an NWS
+zone or a Canadian area.
+
 A spot's warnings come from one source, kept in its `marine_zone`:
 
 - an NWS marine zone's ID, with no prefix, such as "PZZ740"
@@ -22,7 +25,7 @@ from typing import TYPE_CHECKING, Final
 
 import aiohttp
 
-from .providers import ProviderError, eccc, meteoalarm, nws
+from .providers import MarineText, ProviderError, eccc, meteoalarm, nws
 from .timeline import Alert
 
 if TYPE_CHECKING:
@@ -58,6 +61,27 @@ def key(spot: Spot) -> str | None:
     if source in AT_PIN:
         return f"{source}:{spot.latitude:.4f},{spot.longitude:.4f}"
     return source
+
+
+def text_key(spot: Spot) -> str | None:
+    """Return the key a spot's written forecast is kept under, if it can have one.
+
+    That's its NWS zone or Canadian area; there's none for warnings at a pin.
+    """
+    kept = key(spot)
+    if kept is None or (":" in kept and provider(kept) != ECCC):
+        return None
+    return kept
+
+
+async def async_fetch_text(
+    session: aiohttp.ClientSession, kept: str
+) -> MarineText | None:
+    """Return the written forecast for a zone or area, or None if it has none."""
+    if provider(kept) == ECCC:
+        area, _, part = kept.partition(":")[2].partition("/")
+        return await eccc.async_get_forecast(session, area, part or None)
+    return await nws.async_get_zone_forecast(session, kept)
 
 
 def pin(kept: str) -> tuple[float, float]:

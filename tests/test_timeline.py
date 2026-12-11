@@ -71,14 +71,18 @@ def test_hours_cover_the_local_days(forecasts: list[open_meteo.Forecast]) -> Non
 
 
 def test_models_are_combined(forecasts: list[open_meteo.Forecast]) -> None:
-    """Wind is the middle model; rain chance, CAPE and codes the highest."""
+    """Wind is the middle model; rain chance, CAPE and codes the highest.
+
+    The recording has no GEM, so the wind is the middle of three.
+    """
     forecast = forecasts[0]
     hours = build(forecast=forecast, days=days(HARBOR_POINT))
     hour = hours[30]
     index = forecast.times.index(hour.start)
     winds = forecast.at("wind_speed_10m", index)
     assert hour.wind_models == winds
-    assert hour.wind == statistics.median(winds)
+    assert winds[3] is None
+    assert hour.wind == statistics.median(winds[:3])
     assert hour.gust == statistics.median(forecast.at("wind_gusts_10m", index))
     assert hour.rain_chance == max(forecast.at("precipitation_probability", index))
     visibilities = [v for v in forecast.at("visibility", index) if v is not None]
@@ -235,18 +239,43 @@ NOON = datetime(2026, 11, 2, 20, tzinfo=UTC)
 
 
 def made_up(*hours: dict[str, tuple[float | None, ...]]) -> open_meteo.Forecast:
-    """Return a forecast from noon, each hour giving some variables' three models."""
-    none = (None,) * len(open_meteo.MODELS)
+    """Return a forecast from noon, each hour giving some variables' models.
+
+    A model left off the end, such as GEM, has no value.
+    """
+
+    def value(hour: dict[str, tuple[float | None, ...]], variable: str, model: int):
+        given = hour.get(variable, ())
+        return given[model] if model < len(given) else None
+
     return open_meteo.Forecast(
         times=tuple(NOON + HOUR * index for index in range(len(hours))),
         values={
             variable: tuple(
-                tuple(hour.get(variable, none)[model] for hour in hours)
-                for model in range(len(open_meteo.MODELS))
+                tuple(value(hour, variable, model) for hour in hours)
+                for model in range(len(open_meteo.models_for(variable)))
             )
             for variable in open_meteo.FORECAST_VARIABLES
         },
     )
+
+
+def test_wind_from_four_models() -> None:
+    """GEM joins the wind: with four, it's the mean of the middle two.
+
+    Gusts and everything else still come from the three global models.
+    """
+    forecast = made_up(
+        {
+            "wind_speed_10m": (10.0, 20.0, 12.0, 14.0),
+            "wind_gusts_10m": (15.0, 26.0, 18.0),
+            "wind_direction_10m": (200.0, 200.0, 200.0),
+        }
+    )
+    (hour,) = build(forecast=forecast, days=days(HARBOR_POINT))
+    assert hour.wind_models == (10.0, 20.0, 12.0, 14.0)
+    assert hour.wind == 13.0
+    assert hour.gust == 18.0
 
 
 def test_values_that_arent_numbers_are_left_out() -> None:
@@ -277,7 +306,7 @@ def test_values_that_arent_numbers_are_left_out() -> None:
         forecast=forecast, days=days(HARBOR_POINT), marine=marine, spread=spread
     )
     assert hour.wind == 19.0
-    assert hour.wind_models == (None, 8.0, 30.0)
+    assert hour.wind_models == (None, 8.0, 30.0, None)
     assert hour.gust == 36.0
     assert hour.wind_direction == pytest.approx(210.0)
     assert (hour.visibility, hour.weather_code, hour.cape) == (5000.0, 3, 100.0)

@@ -12,6 +12,7 @@ import {
   reasonText,
   savedSourceText,
   sourceText,
+  trendText,
 } from "./text";
 import type { Advice, HomeAssistant, Reason } from "./types";
 
@@ -223,5 +224,23 @@ describe("sources", () => {
     expect(datumText(t, "CD")).toBe("chart datum");
     expect(datumText(t, null)).toBe("mean lower low water");
     expect(datumText(t, "NN2000")).toBe("NN2000");
+  });
+});
+
+describe("trendText", () => {
+  it("says how the wind and its direction are set to change", () => {
+    expect(trendText(us, t, { hours: 6, wind: [7.8, 2], direction: [300, 39] })).toBe(
+      "Easing 6 kt over the next 6 hours, veering WNW to NE.",
+    );
+    expect(trendText(us, t, { hours: 6, wind: [8, 12.2], direction: [250, 200] })).toBe(
+      "Building 4 kt over the next 6 hours, backing WSW to SSW.",
+    );
+    expect(trendText(us, t, { hours: 6, wind: [8, 9], direction: [350, 5] })).toBe(
+      "Steady over the next 6 hours, direction holding N.",
+    );
+    expect(trendText(us, t, { hours: 6, wind: [8, 9], direction: [null, 5] })).toBe(
+      "Steady over the next 6 hours.",
+    );
+    expect(trendText(us, t, null)).toBeNull();
   });
 });

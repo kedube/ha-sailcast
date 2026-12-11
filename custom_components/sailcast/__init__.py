@@ -25,6 +25,7 @@ from .coordinator import (
     SailCastConfigEntry,
     SailCastData,
     Saved,
+    async_remove_accuracy,
     async_remove_predictions,
     get_saved,
 )
@@ -106,14 +107,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: SailCastConfigEntry) -> 
 
     @callback
     def _async_results_changed() -> None:
-        """Tell open panels, check planned sails, and update repair issues."""
+        """Tell open panels, check planned sails and new windows, update issues."""
         async_dispatcher_send(hass, SIGNAL_UPDATED)
+        if data.results.last_update_success:
+            data.watch.async_check(data.results.data, data.results.wording)
         entry.async_create_background_task(
             hass, data.planner.async_sync(), "sailcast planned sails"
         )
         async_update_issues(hass, data, dt_util.utcnow())
 
     entry.async_on_unload(data.results.async_add_listener(_async_results_changed))
+    # How the models did lately is worked out in the background, once a day,
+    # and open panels are told when it changes.
+    entry.async_on_unload(
+        data.sources.accuracy.async_add_listener(
+            lambda: async_dispatcher_send(hass, SIGNAL_UPDATED)
+        )
+    )
+    entry.async_create_background_task(
+        hass, data.sources.accuracy.async_refresh(), "sailcast accuracy"
+    )
 
     async def _async_measure_shorelines() -> None:
         """Measure new pins' shorelines, and rate again with them."""
@@ -175,6 +188,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: SailCastConfigEntry) ->
     await async_remove_old(hass)
     await (hass.data.pop(DATA_REGIONS, None) or Regions(hass)).async_remove()
     await async_remove_predictions(hass)
+    await async_remove_accuracy(hass)
 
 
 async def _async_update_listener(

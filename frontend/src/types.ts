@@ -77,6 +77,8 @@ export interface Spot {
   source_points: Partial<Record<"buoy" | "airport", [number, number]>>;
   /** Local knowledge for the AI, such as when the sea breeze fills in. */
   notes: string;
+  /** The least depth on the way out at chart datum, in meters; below zero where it dries. */
+  depth: number | null;
 }
 
 export interface Boat {
@@ -87,6 +89,8 @@ export interface Boat {
   length: number;
   /** Navigation lights: the boat can sail after dark. */
   lights: boolean;
+  /** Meters below the water, or null if not set. */
+  draft: number | null;
 }
 
 export interface Comfort {
@@ -163,6 +167,15 @@ export interface SailCastConfig {
   users: { id: string; name: string }[];
   /** Whether the AI briefing is turned on, with AI Task set up. */
   ai: boolean;
+}
+
+/** A place found by name for the spot editor, from OpenStreetMap through Photon. */
+export interface Place {
+  name: string;
+  /** Where it is, such as its town, region and country. */
+  detail: string;
+  latitude: number;
+  longitude: number;
 }
 
 export interface Preferences {
@@ -280,7 +293,15 @@ export interface Day {
   sizes: Partial<Record<SizeClass, SizeDay>>;
   summary: Summary | null;
   tides: TideTurn[];
+  /** The forecaster's written forecast for the day, by language ("en", and "fr" from ECCC). */
+  forecast_text: WrittenPeriod[];
   advice: Advice[];
+}
+
+/** One period of a forecaster's written marine forecast, such as "Tonight". */
+export interface WrittenPeriod {
+  name: Record<string, string>;
+  text: Record<string, string>;
 }
 
 /** One of SailCast's windows, picked by the AI, with why. */
@@ -335,6 +356,12 @@ export interface PlannedSail {
   can_delete: boolean;
 }
 
+/** How far off a forecast was on average (knots), and which way: `bias` is positive when it read high. */
+export interface AccuracyScore {
+  error: number;
+  bias: number;
+}
+
 /** The reply to `sailcast/forecast`: a sailor's week in a boat at a spot. */
 export interface Forecast {
   spot: string;
@@ -347,6 +374,41 @@ export interface Forecast {
   days: Day[];
   hours: Hour[];
   current_events: { time: string; speed: number }[];
+  /**
+   * Wind, gusts (knots, at 10 m) and direction measured over the past 12
+   * hours, from the best source with wind readings; null without any.
+   */
+  measured: {
+    kind: ReadingKind;
+    station: string | null;
+    wind: { time: string; value: number }[];
+    gust: { time: string; value: number }[];
+    wind_direction: { time: string; value: number }[];
+  } | null;
+  /** The wind and its direction now and `hours` later, from the forecast; null without both. */
+  trend: {
+    hours: number;
+    wind: [number, number];
+    direction: [number | null, number | null];
+  } | null;
+  /**
+   * How each model's day-ahead wind, and their median, did against the
+   * spot's readings over the past two weeks, by model ID; null until there
+   * are enough readings. Shown only: ratings still use the median.
+   */
+  accuracy: {
+    kind: ReadingKind;
+    station: string | null;
+    start: string;
+    end: string;
+    hours: number;
+    made: string;
+    median: AccuracyScore;
+    models: Record<string, AccuracyScore>;
+  } | null;
+  /** Who wrote the marine forecast for the spot's zone or area, and when; null without one. */
+  forecast_text_provider: "nws" | "eccc" | null;
+  forecast_text_issued: string | null;
   /** Official warnings; `issued`, `issuer` and `details` are shown where the provider asks for them. */
   alerts: {
     event: string;

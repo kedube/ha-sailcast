@@ -31,10 +31,12 @@ from custom_components.sailcast.coordinator import (
     SAVED_KEY,
     SLOW_FORECAST_INTERVAL,
     STORAGE_KEY,
+    TEXT_KEPT,
     AlertCoordinator,
     Budget,
     ResultsCoordinator,
     Saved,
+    TextCoordinator,
 )
 from custom_components.sailcast.profiles import Profiles
 from custom_components.sailcast.providers import (
@@ -60,6 +62,7 @@ from .conftest import (
     SAILOR,
     SOLENT,
     WORLD_RECORDED,
+    fixture,
     mock_sources,
     mock_world,
     set_up,
@@ -820,3 +823,55 @@ async def test_requests_cover_the_whole_week(
             assert end >= datetime.combine(today + timedelta(days=DAYS), time(), zone)
     conditions = loaded.runtime_data.results.data.conditions["spot_harbor"]
     assert len(conditions.days) == DAYS
+
+
+async def test_written_forecast_kept_while_failing(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """A zone's written forecast stays while it can't be fetched, for a day.
+
+    Spots with warnings at the pin have no written forecast to fetch.
+    """
+    freezer.move_to(RECORDED)
+    entry = MockConfigEntry(
+        domain=DOMAIN, title=NAME, data={}, subentries_data=[HARBOR, GARDA, SAILOR]
+    )
+    entry.add_to_hass(hass)
+    profiles = Profiles.from_entry(entry)
+    texts = TextCoordinator(hass, entry, profiles)
+    text = nws.parse_zone_forecast(fixture("nws_zone_forecast_PZZ740"))
+    answers: list[Any] = [text]
+    asked: list[str] = []
+
+    async def fetch(_: Any, kept: str) -> Any:
+        asked.append(kept)
+        if isinstance(answer := answers[-1], Exception):
+            raise answer
+        return answer
+
+    with patch.object(alert_sources, "async_fetch_text", fetch):
+        await texts.async_refresh()
+        assert asked == ["PZZ740"]
+        assert texts.data == {"PZZ740": text}
+        answers.append(ProviderError("busy"))
+        freezer.tick(timedelta(hours=3))
+        await texts.async_refresh()
+        assert not texts.last_update_success
+        assert texts.data == {"PZZ740": text}
+
+
+async def test_old_written_forecast_left_out(
+    hass: HomeAssistant, loaded: MockConfigEntry
+) -> None:
+    """A spot's conditions have its zone's written forecast, until it's a day old."""
+    data = loaded.runtime_data
+    spot = data.profiles.spots["spot_harbor"]
+    zone = dt_util.get_default_time_zone()
+    text = data.sources.texts.data["PZZ740"]
+    assert text is not None
+
+    def conditions(now: datetime) -> Any:
+        return data.sources.conditions(spot, now.astimezone(zone).date(), zone, now)
+
+    assert conditions(RECORDED).marine_text is text
+    assert conditions(text.issued + TEXT_KEPT).marine_text is None

@@ -9,7 +9,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.components.frontend import DATA_PANELS
+from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL, DATA_PANELS
 from homeassistant.config_entries import (
     ConfigEntryDisabler,
     ConfigEntryState,
@@ -51,6 +51,7 @@ async def test_panel_added_and_removed(
     """Loading adds the panel to the sidebar, and turning SailCast off removes it.
 
     A reload keeps it, so a settings change doesn't send anyone elsewhere.
+    The dashboard card's loader comes and goes with it.
     """
     assert await hass.config_entries.async_setup(full_entry.entry_id)
     await hass.async_block_till_done()
@@ -65,15 +66,19 @@ async def test_panel_added_and_removed(
     assert custom["module_url"].startswith("/sailcast_static/sailcast-panel.js?v=")
     assert custom["embed_iframe"] is False
     mock_http.async_register_static_paths.assert_awaited_once()
+    (card,) = hass.data[DATA_EXTRA_MODULE_URL].urls
+    assert card.startswith("/sailcast_static/sailcast-card.js?v=")
 
     assert await hass.config_entries.async_reload(full_entry.entry_id)
     assert hass.data[DATA_PANELS]["sailcast"] is panel
+    assert hass.data[DATA_EXTRA_MODULE_URL].urls == {card}
 
     await hass.config_entries.async_set_disabled_by(
         full_entry.entry_id, ConfigEntryDisabler.USER
     )
     await hass.async_block_till_done()
     assert "sailcast" not in hass.data[DATA_PANELS]
+    assert not hass.data[DATA_EXTRA_MODULE_URL].urls
 
 
 async def test_panel_removed_with_entry(

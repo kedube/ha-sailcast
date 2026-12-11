@@ -101,15 +101,28 @@ async def test_readings_are_fetched_on_their_own_schedules(
     sources: AiohttpClientMocker,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    """Buoys every 20 minutes, airports every 30, and their forecast hourly."""
+    """Buoys every 20 minutes, airports every 30, and their forecast hourly.
 
-    def calls(url: str) -> int:
+    How the models did is worked out once a day, from a buoy's whole file
+    and two weeks of an airport's reports.
+    """
+
+    def calls(url: str, *, whole: bool = False) -> int:
         return sum(
-            str(called).startswith(url) for _, called, _, _ in sources.mock_calls
+            str(called).startswith(url)
+            # Readings ask for the start of a buoy's file and 12 hours of
+            # reports; the accuracy for all of it, and two weeks.
+            and whole
+            == ("Range" not in (headers or {}) and "hours=12" not in str(called))
+            for _, called, _, headers in sources.mock_calls
         )
 
     buoys = ndbc.REALTIME_URL.partition("{")[0]
+    airports = "https://aviationweather.gov/api/data/metar"
     assert calls(buoys) == 2
+    # Neither test buoy reads the wind, so each spot falls back to its airport.
+    assert calls(buoys, whole=True) == 2
+    assert calls(airports, whole=True) == 3
     budget = observed.runtime_data.budget
     assert budget.today == pytest.approx(
         open_meteo.forecast_calls(3)
@@ -117,13 +130,15 @@ async def test_readings_are_fetched_on_their_own_schedules(
         + open_meteo.spread_calls(3)
         + open_meteo.nearby_calls(4)
         + open_meteo.buoy_calls(2)
+        + open_meteo.previous_calls(1) * 3
     )
     for minutes, buoy_calls in ((10, 2), (20, 4), (30, 4), (40, 6)):
         freezer.move_to(RECORDED + timedelta(minutes=minutes, seconds=1))
         async_fire_time_changed(hass)
         await hass.async_block_till_done()
         assert calls(buoys) == buoy_calls, minutes
-    assert calls("https://aviationweather.gov/api/data/metar") == 2
+    assert calls(airports) == 2
+    assert (calls(buoys, whole=True), calls(airports, whole=True)) == (2, 3)
 
 
 async def test_stations_forecast_from_their_own_cells(

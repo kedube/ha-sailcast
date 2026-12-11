@@ -2164,12 +2164,42 @@ export const styles = css`
     color: var(--sc-fg2);
     font-size: 12px;
   }
+  .find {
+    display: flex;
+    gap: 8px;
+  }
+  .places {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    padding: 4px;
+    border: 1px solid var(--sc-line);
+    border-radius: 10px;
+    list-style: none;
+  }
+  .places button {
+    width: 100%;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    text-align: start;
+    cursor: pointer;
+  }
+  .places button:hover {
+    background: var(--sc-primary-tint);
+  }
+  .places span {
+    color: var(--sc-fg2);
+    font-size: 12px;
+  }
   .fld-err {
     margin: 0;
     color: var(--sc-danger);
     font-size: 12px;
   }
   dialog input[type="text"],
+  dialog input[type="search"],
   dialog input[type="number"],
   dialog textarea,
   dialog select,

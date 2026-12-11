@@ -62,6 +62,7 @@ Each modifier makes the rating one level worse, but modifiers alone can't push i
 | Thunderstorms forecast | All | Not recommended for dinghies and small keelboats, caution for cruisers |
 | Thunderstorms possible: CAPE of 1000 J/kg and a 40% chance of rain or more | Dinghy, small keelboat | At least caution |
 | Lightning within 10 miles (16.1 km), from a lightning sensor | All | Dangerous until 30 minutes after the last strike |
+| The tide leaves less water at the spot's least depth than the boat's draft plus 1 ft (0.3 m), with both set and tides above a chart datum | All | At least not recommended |
 
 The current rules use a wave period of at least 3 s. Forecast visibility never makes an hour dangerous on its own; a visibility measured nearby can, for the hour under way. A reading on the water, such as the buoy's, replaces the forecast's; the airport's can only lower it, since fog can lie on the water while the airport is clear.
 

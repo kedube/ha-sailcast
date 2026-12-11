@@ -4,7 +4,7 @@
  * in the user's units and language.
  */
 import { compassKey, METERS_PER_NAUTICAL_MILE, ms, type Formatter } from "./format";
-import type { Advice, ReadingKind, Reason } from "./types";
+import type { Advice, Forecast, ReadingKind, Reason } from "./types";
 
 export type Translate = (key: string, values?: Record<string, string | number>) => string;
 
@@ -113,6 +113,36 @@ export function compass(t: Translate, degrees: number): string {
   return t(`compass.${compassKey(degrees)}`);
 }
 
+// Under this much change in wind (kt) or direction (degrees), it's holding.
+const STEADY_WIND = 2;
+const STEADY_DIRECTION = 20;
+
+/** How the wind is set to change, such as "Building 4 kt over the next 6 hours, veering SW to W." */
+export function trendText(fmt: Formatter, t: Translate, trend: Forecast["trend"]): string | null {
+  if (!trend) return null;
+  const [now, later] = trend.wind;
+  const change = later - now;
+  const wind =
+    Math.abs(change) < STEADY_WIND
+      ? t("trend.steady", { hours: trend.hours })
+      : t(change > 0 ? "trend.building" : "trend.easing", {
+          change: fmt.number(Math.abs(change)),
+          hours: trend.hours,
+        });
+  const [from, to] = trend.direction;
+  if (from === null || to === null) return t("trend.line_wind", { wind });
+  // Clockwise, from where the wind comes, is veering.
+  const turn = ((to - from + 540) % 360) - 180;
+  const direction =
+    Math.abs(turn) < STEADY_DIRECTION
+      ? t("trend.holding", { point: compass(t, to) })
+      : t(turn > 0 ? "trend.veering" : "trend.backing", {
+          from: compass(t, from),
+          to: compass(t, to),
+        });
+  return t("trend.line", { wind, direction });
+}
+
 /** One reason for a rating, such as "gusts 23 kt". */
 export function reasonText(fmt: Formatter, t: Translate, reason: Reason): string {
   const values = reason.values;
@@ -149,6 +179,11 @@ export function reasonText(fmt: Formatter, t: Translate, reason: Reason): string
       });
     case "warning":
       return eventText(t, String(values.event));
+    case "too_shallow":
+      return t("reason.too_shallow", {
+        water: heightText(fmt, t, num(values.water)),
+        draft: heightText(fmt, t, num(values.draft)),
+      });
     case "lightning":
       // How far away the strike was (km), in the user's units, when it's said.
       return t(
@@ -220,6 +255,17 @@ export function adviceText(fmt: Formatter, t: Translate, advice: Advice): string
     case "against_current":
       return t(`advice.against_${String(values.flow)}`, {
         span: fmt.span(String(values.start), String(values.end)),
+      });
+    case "strong_current":
+      return t(`advice.strong_${String(values.flow)}`, {
+        current: fmt.number(num(values.current), 1),
+        span: fmt.span(String(values.start), String(values.end)),
+      });
+    case "too_shallow":
+      return t("advice.too_shallow", {
+        span: fmt.span(String(values.start), String(values.end)),
+        water: heightText(fmt, t, num(values.water)),
+        draft: heightText(fmt, t, num(values.draft)),
       });
     case "water":
       return t("advice.water", { temperature: temperatureText(fmt, t, num(values.temperature)) });

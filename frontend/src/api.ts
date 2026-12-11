@@ -7,6 +7,7 @@ import type {
   DayHours,
   Forecast,
   PlannedList,
+  Place,
   PlannedSail,
   Preferences,
   Sailor,
@@ -75,6 +76,11 @@ export class Api {
 
   sources(latitude: number, longitude: number): Promise<SourceSuggestions> {
     return this.send("settings/sources", { latitude, longitude });
+  }
+
+  /** Places that match a name, nearest the pin first, named in `language` where it can be. */
+  places(query: string, latitude: number, longitude: number, language: string): Promise<Place[]> {
+    return this.send("settings/places", { query, latitude, longitude, language });
   }
 
   /** How far open water reaches from a pin; the first time takes a few seconds. */

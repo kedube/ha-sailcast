@@ -56,8 +56,10 @@ class Alert:
 class Hour:
     """The conditions at a spot for the hour that begins at `start`.
 
-    Wind is the middle value of the forecast models, and `wind_models` keeps
-    each model's value in a fixed order; `wind_spread` is the ECMWF ensemble's
+    Wind is the median of the forecast models (with four, the mean of the
+    middle two), and `wind_models` keeps each model's value in the order of
+    open_meteo.MODELS; the other values come from the three global models
+    only. `wind_spread` is the ECMWF ensemble's
     spread (one standard deviation). Current is positive on the flood and
     negative on the ebb, and its direction is where the water flows to. Tide
     heights are above the station's chart datum. `wave_source` says where the

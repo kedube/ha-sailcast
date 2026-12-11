@@ -256,7 +256,7 @@
     "no_window": "No good window",
     "not_sailing": "Not one of {sailor}'s sailing days",
     "who": "{sailor} in the {boat}:",
-    "confidence": "Confidence {confidence}: the three models typically agree within {spread} kt.",
+    "confidence": "Confidence {confidence}: the three global models typically agree within {spread} kt.",
     "sizes": "Boat sizes",
     "sizes_sub": "At {sailor}'s skill level ({skill})",
     "your_boat": "Your boat",
@@ -265,7 +265,7 @@
     "size_changes": "{best} for at least two hours in a row; {worst} at {time} ({why}).",
     "wind": "Wind",
     "wind_label": "Wind and gusts through the day",
-    "key_wind": "Wind (middle of 3 models)",
+    "key_wind": "Wind (median of 4 models)",
     "key_gusts": "Gusts",
     "key_spread": "Model spread",
     "key_window": "Best window",
@@ -289,7 +289,16 @@
     "current_slack": "Current {speed} kt (slack)",
     "hours": "Hour by hour",
     "hours_sub": "Daylight hours",
-    "hours_sub_lights": "Every hour, with navigation lights"
+    "hours_sub_lights": "Every hour, with navigation lights",
+    "written": "Marine forecast",
+    "written_issued": "Issued {time}",
+    "written_by": {
+      "nws": "Written by the National Weather Service for the spot's marine zone, as issued.",
+      "eccc": "Data Source: Environment and Climate Change Canada. Written for the spot's marine area, as issued."
+    },
+    "key_measured": "Measured: {source}",
+    "measured_wind": "Measured {wind} kt",
+    "measured_gust": "Measured {wind} kt, gusts to {gust} kt"
   },
   "ai": {
     "title": "AI briefing",
@@ -326,7 +335,14 @@
     "view_budget": "To stay within Open-Meteo's free daily calls, the wind covers only the areas SailCast already has until tomorrow.",
     "unavailable": "The wind map couldn't load: {message}",
     "stale": "This is the wind as forecast on {time}; SailCast couldn't fetch a newer one.",
-    "credits": "Wind © Open-Meteo (CC BY 4.0), hourly from its best model for the area, with points about 2 km apart up close and wider apart as you zoom out. Map © OpenStreetMap contributors, seamarks © OpenSeaMap. Not for navigation."
+    "credits": "Wind © Open-Meteo (CC BY 4.0), hourly from its best model for the area, with points about 2 km apart up close and wider apart as you zoom out. Map © OpenStreetMap contributors, seamarks © OpenSeaMap. Not for navigation.",
+    "radar": "Rain radar",
+    "radar_time": "Radar at {time}",
+    "radar_failed": "The rain radar couldn't load.",
+    "radar_credit": {
+      "iem": "Radar: NWS NEXRAD through the Iowa Environmental Mesonet.",
+      "rainviewer": "Radar: weather data by RainViewer."
+    }
   },
   "table": {
     "direction": "Direction",
@@ -348,7 +364,7 @@
   "sources": {
     "title": "Where these numbers come from",
     "wind": "Wind and weather",
-    "wind_text": "ECMWF IFS, GFS and ICON models through Open-Meteo. SailCast uses the middle value; the spread between the models sets the confidence.",
+    "wind_text": "ECMWF IFS, GFS and ICON models through Open-Meteo, with Canada's GEM for wind speed. SailCast uses the middle value; the spread between ECMWF IFS, GFS and ICON sets the confidence.",
     "waves": "Waves",
     "waves_open": "The Open-Meteo marine model's nearest cell. Inside an enclosed bay it can read high.",
     "waves_sheltered": "From directions this spot is sheltered from, SailCast uses the larger of the local estimate and half the model's height.",
@@ -386,7 +402,15 @@
       "nws_pin": "National Weather Service alerts for the pin",
       "eccc": "Data Source: Environment and Climate Change Canada, {zone}",
       "meteoalarm": "MeteoAlarm, for the pin, from {services}"
-    }
+    },
+    "accuracy": "How the models did",
+    "accuracy_text": "The day-ahead wind forecast against the readings ({source}), over the past {days} days. Off on average by:",
+    "accuracy_score": "{model}: {error}, {lean}",
+    "accuracy_median": "SailCast (the middle value)",
+    "accuracy_high": "reading {value} high",
+    "accuracy_low": "reading {value} low",
+    "accuracy_even": "no lean either way",
+    "accuracy_note": "Shown only: ratings and windows still use the middle value. Checked once a day."
   },
   "settings": {
     "admin_note": "These are the same settings as Settings → Devices & services → SailCast, so a change in either place shows up in both. Only administrators can change them.",
@@ -510,6 +534,9 @@
     "size_hint": "{lengths}. Caution from {caution} kt, dangerous from {dangerous} kt.",
     "length_feet": "Length (ft)",
     "length_meters": "Length (m)",
+    "draft_feet": "Draft (ft)",
+    "draft_meters": "Draft (m)",
+    "draft_hint": "Optional: how deep the boat reaches below the water. With a spot's least depth, hours when the tide leaves too little water under it are not recommended.",
     "lights": "Navigation lights",
     "lights_hint": "Turn on if the boat has working navigation lights. Hours after dark then count too, within the sailor's times.",
     "limits": "Limits for this size, the same at every skill level"
@@ -562,12 +589,24 @@
     "fetch_km": "Open water upwind (km)",
     "fetch_miles": "Open water upwind (mi)",
     "fetch_hint": "Optional. SailCast measures the open water each way from the map; set one distance here only to override it.",
+    "depth_feet": "Least depth at chart datum (ft)",
+    "depth_meters": "Least depth at chart datum (m)",
+    "depth_hint": "Optional: the shallowest depth on your way out, such as the channel or your mooring, as the chart gives it, below zero where it dries. With a boat's draft and the spot's tides, hours with too little water are not recommended.",
     "shore_measuring": "Measuring the open water around the pin…",
     "on_land": "This pin is on land. Drop it on the water where you sail, so SailCast can work out waves and fetch.",
     "shore_open": "Open water reaches {distance} toward the {direction}, and the spot is open to the sea from {open}.",
     "shore_closed": "Open water reaches {distance} toward the {direction}.",
     "notes": "Notes for the AI",
-    "notes_hint": "Local knowledge for the AI, used in the briefing and when you ask Assist about sailing, such as when the sea breeze fills in or where it gets rough. It never changes a rating."
+    "notes_hint": "Local knowledge for the AI, used in the briefing and when you ask Assist about sailing, such as when the sea breeze fills in or where it gets rough. It never changes a rating.",
+    "find": "Find a place, or enter coordinates",
+    "find_placeholder": "A place, or coordinates",
+    "find_button": "Find",
+    "find_hint": "A place's name, or coordinates in decimal degrees (32.71, -117.23) or degrees and minutes (32°42.6′N 117°13.8′W).",
+    "find_searching": "Searching…",
+    "find_results": "Places found",
+    "find_none": "No places found by that name. Try a nearby town, or enter coordinates.",
+    "find_failed": "The place search couldn't be reached: {message}",
+    "find_credit": "Pick one to move the pin there. Places © OpenStreetMap contributors, through Photon."
   },
   "error": {
     "load": "SailCast couldn't load: {message}",
@@ -577,6 +616,7 @@
     "name_taken": "Another one already has this name.",
     "radius_out_of_range": "Make the area 2 to 50 km (about 1 to 30 miles).",
     "length_out_of_range": "Enter a length between 1 and 50 m (3 and 164 ft).",
+    "draft_out_of_range": "Enter a draft between 0.1 and 10 m (0.3 and 33 ft).",
     "unknown_boat": "Choose at least one boat.",
     "no_days": "Choose at least one day.",
     "end_before_start": "The end has to be after the start.",
@@ -592,6 +632,7 @@
     "unknown_user": "That Home Assistant user no longer exists.",
     "boat_in_use": "{sailor} sails only this boat. Give them another boat first.",
     "fetch_out_of_range": "Make the open water between 0.05 and 100 km (about 0.03 to 60 miles).",
+    "depth_out_of_range": "Enter a depth between −10 and 50 m (−33 and 164 ft).",
     "invalid_sensor": "Pick a sensor for each reading, or none.",
     "notes_too_long": "Use 500 characters or fewer.",
     "invalid_source": "Pick one of the suggested sources, or none."
@@ -621,6 +662,9 @@
     "waves": "Waves {range}.",
     "against_flood": "Wind against the flood around {span}: expect steeper chop.",
     "against_ebb": "Wind against the ebb around {span}: expect steeper chop.",
+    "strong_flood": "The flood runs up to {current} kt around {span}, half or more of your likely speed in that wind. Against it you may barely make headway, so plan to come back with it.",
+    "strong_ebb": "The ebb runs up to {current} kt around {span}, half or more of your likely speed in that wind. Against it you may barely make headway, so plan to come back with it.",
+    "too_shallow": "Too shallow for your {draft} draft around {span}: the tide leaves about {water} at the spot's least depth.",
     "offshore": "The wind blows off the beach. If you capsize you will drift away from shore, so stay close in.",
     "water": "Water {temperature}.",
     "rain": "Rain likely ({chance}%).",
@@ -647,6 +691,7 @@
     "thunderstorms": "thunderstorms forecast",
     "thunderstorms_possible": "thunderstorms possible",
     "lightning": "lightning {distance} away",
+    "too_shallow": "too shallow ({water} of water for a {draft} draft)",
     "visibility_measured": "visibility {visibility} nm, measured nearby"
   },
   "level": {
@@ -780,5 +825,26 @@
     "LAT": "lowest astronomical tide",
     "MSL": "mean sea level",
     "NAP": "NAP, close to mean sea level"
+  },
+  "trend": {
+    "building": "Building {change} kt over the next {hours} hours",
+    "easing": "Easing {change} kt over the next {hours} hours",
+    "steady": "Steady over the next {hours} hours",
+    "holding": "direction holding {point}",
+    "veering": "veering {from} to {to}",
+    "backing": "backing {from} to {to}",
+    "line": "{wind}, {direction}.",
+    "line_wind": "{wind}."
+  },
+  "card": {
+    "loading": "Loading the forecast…",
+    "failed": "SailCast couldn't load the forecast: {message}",
+    "set_up": "Add a spot, a boat and a sailor in SailCast to see the forecast here.",
+    "next": "Next good window",
+    "when": "{day}, {span}",
+    "when_today": "Today, {span}",
+    "default": "Leave empty for the one last chosen in the SailCast panel.",
+    "all_day": "All day: {why}.",
+    "changes": "{worst} at {time}: {why}."
   }
 }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
@@ -14,6 +15,12 @@ from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.sailcast.const import DOMAIN, NAME
 from custom_components.sailcast.coordinator import Observed
+from custom_components.sailcast.nowcast import (
+    AIRPORT as AIRPORT_KIND,
+    BUOY as BUOY_KIND,
+    SENSORS,
+    Observation,
+)
 from custom_components.sailcast.providers import (
     ProviderError,
     ha_entity,
@@ -22,7 +29,7 @@ from custom_components.sailcast.providers import (
     open_meteo,
 )
 from custom_components.sailcast.repairs import async_update_issues
-from custom_components.sailcast.week import readings_now
+from custom_components.sailcast.week import measured, readings_now
 
 from .conftest import (
     FIXTURES,
@@ -352,8 +359,8 @@ async def test_sensors(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> N
 
 def test_calls_for_readings() -> None:
     """The forecast at stations, buoy marine data and the spread are cheap."""
-    # 4 variables from 3 models over 2 days: 1.2 calls a place.
-    assert open_meteo.nearby_calls(4) == pytest.approx(4.8)
+    # 4 variables from 4 models over 2 days: 1.6 calls a place.
+    assert open_meteo.nearby_calls(4) == pytest.approx(6.4)
     assert open_meteo.buoy_calls(2) == 2
     assert open_meteo.spread_calls(3) == 3
 
@@ -361,7 +368,7 @@ def test_calls_for_readings() -> None:
 async def test_forecast_at_stations(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
 ) -> None:
-    """Buoys and airports get today's wind and air from the three models.
+    """Buoys and airports get today's wind and air from the models.
 
     A buoy's comes from the sea, as the spots' does, and an airport's from land.
     """
@@ -376,7 +383,8 @@ async def test_forecast_at_stations(
     assert len(forecasts) == 4
     assert len(forecasts[0].times) == 48
     assert set(forecasts[2].values) == set(open_meteo.NEARBY_VARIABLES)
-    assert forecasts[2].at("wind_speed_10m", 22) == (4.4, 6.6, 6.1)
+    # GEM wasn't asked for when this was recorded.
+    assert forecasts[2].at("wind_speed_10m", 22) == (4.4, 6.6, 6.1, None)
     marine = await open_meteo.async_get_buoy_marine(session, buoys)
     assert marine[0].values["wave_height"][22] == 1.48
 
@@ -442,3 +450,98 @@ async def test_quiet_sensor_outlasts_a_restart(
     await hass.async_block_till_done()
     async_update_issues(hass, entry.runtime_data, later)
     assert ir.async_get(hass).async_get_issue(DOMAIN, "quiet_sensor_sensor.harbor_wind")
+
+
+def _buoy_rows(hours: int) -> str:
+    """Return a buoy's file with the wind every half hour, newest first."""
+    head = (
+        "#YY  MM DD hh mm WDIR WSPD GST  WVHT   DPD   APD MWD   PRES  ATMP  WTMP  DEWP  VIS PTDY  TIDE\n"  # noqa: E501
+        "#yr  mo dy hr mn degT m/s  m/s     m   sec   sec degT   hPa  degC  degC  degC  nmi  hPa    ft\n"  # noqa: E501
+    )
+    rows = []
+    for step in range(hours * 2 + 1):
+        when = RECORDED.replace(minute=30) - timedelta(minutes=30 * step)
+        speed = "MM" if step == 3 else f"{5 + step % 4:.1f}"
+        rows.append(
+            f"{when:%Y %m %d %H %M} 270 {speed:>4} 8.0    MM    MM    MM  MM 1019.6"
+            "  21.0  22.8    MM   MM   MM    MM\n"
+        )
+    return head + "".join(rows)
+
+
+def test_buoy_history() -> None:
+    """A buoy's wind, gusts and direction are kept for the past 12 hours.
+
+    They're oldest first, missing values are left out, and they're scaled
+    to 10 m with the latest readings.
+    """
+    readings = ndbc.parse_readings(_buoy_rows(14))
+    wind = readings.history["wind"]
+    assert wind[-1] == readings.get("wind")
+    assert wind[-1].time == datetime(2026, 11, 2, 22, 30, tzinfo=UTC)
+    assert wind[0].time == wind[-1].time - timedelta(hours=12)
+    assert all(first.time < second.time for first, second in pairwise(wind))
+    # 25 half hours, less the one with no wind.
+    assert len(wind) == 24
+    assert (
+        len(readings.history["gust"]) == len(readings.history["wind_direction"]) == 25
+    )
+    assert "water_temperature" not in readings.history
+    scaled = ndbc.at_standard_height(readings, 4.0)
+    assert scaled.history["wind"][-1] == scaled.get("wind")
+    assert scaled.history["wind"][0].value > wind[0].value
+    assert scaled.history["wind_direction"] == readings.history["wind_direction"]
+
+
+def test_airport_history() -> None:
+    """An airport's reports of the past hours are kept, oldest first."""
+
+    def report(minutes_ago: int, wind: int, gust: int | None = None) -> dict:
+        return {
+            "icaoId": "KAAA",
+            "obsTime": int(RECORDED.timestamp()) - minutes_ago * 60,
+            "wspd": wind,
+            "wgst": gust,
+            "wdir": 250,
+            "temp": 18,
+        }
+
+    found = metar.parse_reports([report(0, 9), report(120, 12, 20), report(60, 10)])
+    readings = found["KAAA"]
+    assert readings.get("wind").value == 9  # type: ignore[union-attr]
+    assert [reading.value for reading in readings.history["wind"]] == [12, 10, 9]
+    assert [reading.value for reading in readings.history["gust"]] == [20]
+    assert "temperature" not in readings.history
+
+
+def test_measured_for_the_chart() -> None:
+    """The chart's measured wind comes from the best source that has some."""
+    buoy = ndbc.parse_readings(_buoy_rows(14))
+    airport = metar.parse_reports(
+        [
+            {
+                "icaoId": "KAAA",
+                "obsTime": int(RECORDED.timestamp()) - 600,
+                "wspd": 9,
+                "wdir": 250,
+            }
+        ]
+    )["KAAA"]
+    sensors = ha_entity.Readings()
+    observations = (
+        Observation(SENSORS, None, sensors),
+        Observation(BUOY_KIND, "46258", buoy),
+        Observation(AIRPORT_KIND, "KAAA", airport),
+    )
+    found = measured(observations, RECORDED)
+    assert found is not None
+    assert (found["kind"], found["station"]) == ("buoy", "46258")
+    # The oldest reading kept is just over 12 hours before now.
+    assert len(found["wind"]) == 23
+    assert found["wind"][-1] == {"time": "2026-11-02T22:30:00+00:00", "value": 9.7}
+    assert found["wind_direction"][-1]["value"] == 270
+    found = measured(observations[2:], RECORDED)
+    assert found is not None
+    assert found["kind"] == "airport"
+    assert found["gust"] == []
+    assert measured(observations[:1], RECORDED) is None

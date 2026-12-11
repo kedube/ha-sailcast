@@ -31,10 +31,13 @@ from .profiles import (
     SizeClass,
     Skill,
 )
+from .providers.open_meteo import GLOBAL_MODELS
 from .rating import Rating
 from .timeline import Hour
 
 HOUR: Final = timedelta(hours=1)
+# Each hour's winds start with the global models', which confidence compares.
+GLOBAL_COUNT: Final = len(GLOBAL_MODELS)
 
 # The highest score each rating allows, so a caution hour can't join a window.
 SCORE_CAPS: Final = MappingProxyType(
@@ -313,16 +316,22 @@ def day_score(slots: Sequence[Slot], windows: Sequence[Window]) -> int | None:
 
 
 def confidence(hours: Sequence[Hour]) -> tuple[Confidence, float] | None:
-    """Return how closely the models agree on wind over some hours.
+    """Return how closely the three global models agree on wind over some hours.
 
     The spread is the typical (median) gap between the highest and lowest
-    model's wind in an hour. A wide spread in the ECMWF ensemble can lower
-    the confidence, but never raise it.
+    of their winds in an hour. The limits for it were set for three models,
+    so GEM, which joins them for the wind itself, isn't counted. A wide
+    spread in the ECMWF ensemble can lower the confidence, but never raise it.
     """
     spreads = sorted(
         max(winds) - min(winds)
         for hour in hours
-        if len(winds := [wind for wind in hour.wind_models if wind is not None]) >= 2
+        if len(
+            winds := [
+                wind for wind in hour.wind_models[:GLOBAL_COUNT] if wind is not None
+            ]
+        )
+        >= 2
     )
     if not spreads:
         return None

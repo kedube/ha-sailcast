@@ -12,6 +12,8 @@ How an hour is rated:
    which can't be shown to be calm: such an hour is at best caution.
 4. Fixed minimums. Official warnings, thunderstorms and lightning nearby set
    a minimum at every skill level.
+5. Depth. For one boat, an hour whose tide leaves too little water for its
+   draft at the spot's least depth is at best not recommended (see `afloat`).
 
 Skill changes only the limit for sustained wind and, for Advanced, the gusty
 rule, which then sets caution instead of making the rating worse.
@@ -32,6 +34,7 @@ from .limits import (
     AGAINST_CURRENT_MODIFIER,
     AGAINST_CURRENT_WIND,
     BOAT_LIMITS,
+    DEPTH_MARGIN,
     FOOT,
     MEASURED_VISIBILITY_CRUISER,
     MEASURED_VISIBILITY_SMALL,
@@ -257,6 +260,24 @@ class _Rater:
         )
         self.reasons.sort(key=lambda reason: reason.level, reverse=True)
         return Rating(Level(level), tuple(self.reasons))
+
+
+def afloat(rating: Rating, water: float | None, draft: float | None) -> Rating:
+    """Return a boat's rating, at best not recommended without enough water.
+
+    `water` is how deep the water is at the spot's shallowest point this hour
+    (its least depth plus the tide), and `draft` how deep the boat reaches,
+    both in meters; without either, the rating stands.
+    """
+    if water is None or draft is None or water >= draft + DEPTH_MARGIN:
+        return rating
+    reason = Reason(
+        "too_shallow", Level.NOT_RECOMMENDED, {"water": water, "draft": draft}
+    )
+    reasons = sorted(
+        (*rating.reasons, reason), key=lambda item: item.level, reverse=True
+    )
+    return Rating(max(rating.level, Level.NOT_RECOMMENDED), tuple(reasons))
 
 
 def wind_chill(temperature: float, wind: float) -> float:

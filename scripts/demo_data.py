@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from custom_components.sailcast import alerts as alert_sources, tides as tide_sources  # noqa: E402
+from custom_components.sailcast.accuracy import Accuracy, Score  # noqa: E402
 from custom_components.sailcast.limits import BOAT_LIMITS, SKILL_WIND_LIMITS  # noqa: E402
 from custom_components.sailcast.nowcast import AIRPORT, BUOY, Observation  # noqa: E402
 from custom_components.sailcast.outlook import SpotConditions, compute  # noqa: E402
@@ -52,7 +53,7 @@ from custom_components.sailcast.providers import (  # noqa: E402
 from custom_components.sailcast.shoreline import Shoreline, measure  # noqa: E402
 from custom_components.sailcast.storage import PlannedSail  # noqa: E402
 from custom_components.sailcast.timeline import build, daylight, localize  # noqa: E402
-from custom_components.sailcast.week import readings_now, week  # noqa: E402
+from custom_components.sailcast.week import measured, readings_now, week  # noqa: E402
 from custom_components.sailcast.wind import WindGrid, areas  # noqa: E402
 
 FIXTURES = ROOT / "tests" / "fixtures"
@@ -245,6 +246,7 @@ def conditions() -> dict[str, SpotConditions]:
         fixture("noaa_currents_PCT0056_1"), "PCT0056_1"
     )
     alerts = nws.parse_alerts(fixture("nws_alerts"), {"PZZ740", "PZZ745"})
+    written = {"PZZ740": nws.parse_zone_forecast(fixture("nws_zone_forecast_PZZ740"))}
     today = NOW.astimezone(ZONE).date()
     result = {}
     for index, spot in enumerate(SPOTS):
@@ -305,8 +307,36 @@ def conditions() -> dict[str, SpotConditions]:
             observations=spot_observations,
             adjustments=adjustments,
             shoreline=shore,
+            marine_text=written.get(spot.marine_zone or ""),
         )
     return result
+
+
+def made_up_accuracy(spot: SpotConditions) -> dict[str, Any] | None:
+    """Return a scorecard for the demo, against the spot's first source of wind.
+
+    The models' past runs weren't recorded, so the numbers are made up.
+    """
+    source = next(
+        (item for item in spot.observations if item.readings.get("wind")), None
+    )
+    if source is None:
+        return None
+    return Accuracy(
+        kind=source.kind,
+        station=source.station,
+        start=NOW.replace(minute=0) - timedelta(days=14),
+        end=NOW.replace(minute=0),
+        hours=318,
+        made=NOW.replace(hour=4, minute=0),
+        median=Score(error=2.1, bias=0.6),
+        models={
+            "ecmwf_ifs": Score(error=2.3, bias=0.9),
+            "ncep_gfs_seamless": Score(error=2.9, bias=1.8),
+            "dwd_icon_seamless": Score(error=2.6, bias=-0.7),
+            "gem_seamless": Score(error=2.4, bias=0.2),
+        },
+    ).as_dict()
 
 
 def wind_grid(spots: dict[str, SpotConditions]) -> dict[str, Any]:
@@ -422,6 +452,8 @@ def main() -> None:
                 if spot.marine_zone
                 else None,
                 "readings": readings_now(spots[spot_id].observations, NOW),
+                "measured": measured(spots[spot_id].observations, NOW),
+                "accuracy": made_up_accuracy(spots[spot_id]),
                 "adjustments": [item.as_dict() for item in spots[spot_id].adjustments],
                 "shoreline": {
                     "on_water": shore.on_water,

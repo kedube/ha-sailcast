@@ -198,7 +198,9 @@ export class ScSpotMap extends LitElement {
       this.pin?.setLngLat([this.longitude, this.latitude]);
       const source = map.getSource("area") as { setData?: (data: Feature) => void } | undefined;
       source?.setData?.(circle(this.latitude, this.longitude, this.radius));
-      if (changed.has("radius")) this.fit();
+      // A pin moved from outside, such as to a place found, brings the map with it.
+      const shown = map.getBounds();
+      if (changed.has("radius") || !shown.contains([this.longitude, this.latitude])) this.fit();
     }
     // Before the map has loaded, its load shows them.
     if (changed.has("stations") && this.ready) this.showStations();

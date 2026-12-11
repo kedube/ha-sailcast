@@ -22,6 +22,7 @@
             "offshore": "Ablandiger Wind",
             "exposed": "Offen für Wellen aus",
             "fetch": "Freie Wasserfläche in Luv",
+            "depth": "Mindesttiefe",
             "notes": "Notizen für die KI"
           },
           "data_description": {
@@ -30,6 +31,7 @@
             "offshore": "Wind aus diesen Richtungen weht vom Ufer weg.",
             "exposed": "Richtungen mit freier Wasserfläche, auf der sich Wellen aufbauen können.",
             "fetch": "Nur für Flüsse und Seen. SailCast misst die freie Wasserfläche in jede Richtung auf der Karte; gib hier nur dann eine Entfernung ein, wenn du die Messung mit einem einzigen Wert überschreiben willst.",
+            "depth": "Die geringste Tiefe auf deinem Weg hinaus, etwa im Fahrwasser oder an deinem Liegeplatz, wie sie die Seekarte bezogen auf Seekartennull angibt; negativ, wo es trockenfällt. Zusammen mit dem Tiefgang eines Bootes und den Gezeiten werden Stunden mit zu wenig Wasser als „Nicht empfohlen“ eingestuft. Optional und nur mit einer Gezeitenstation.",
             "notes": "Ortskenntnis für die KI, genutzt im Briefing und wenn du Assist zum Segeln fragst, zum Beispiel wann die Seebrise einsetzt oder wo es ruppig wird. Sie ändert nie eine Einstufung."
           }
         },
@@ -42,6 +44,7 @@
             "offshore": "Ablandiger Wind",
             "exposed": "Offen für Wellen aus",
             "fetch": "Freie Wasserfläche in Luv",
+            "depth": "Mindesttiefe",
             "notes": "Notizen für die KI"
           },
           "data_description": {
@@ -50,6 +53,7 @@
             "offshore": "Wind aus diesen Richtungen weht vom Ufer weg.",
             "exposed": "Richtungen mit freier Wasserfläche, auf der sich Wellen aufbauen können.",
             "fetch": "Nur für Flüsse und Seen. SailCast misst die freie Wasserfläche in jede Richtung auf der Karte; gib hier nur dann eine Entfernung ein, wenn du die Messung mit einem einzigen Wert überschreiben willst.",
+            "depth": "Die geringste Tiefe auf deinem Weg hinaus, etwa im Fahrwasser oder an deinem Liegeplatz, wie sie die Seekarte bezogen auf Seekartennull angibt; negativ, wo es trockenfällt. Zusammen mit dem Tiefgang eines Bootes und den Gezeiten werden Stunden mit zu wenig Wasser als „Nicht empfohlen“ eingestuft. Optional und nur mit einer Gezeitenstation.",
             "notes": "Ortskenntnis für die KI, genutzt im Briefing und wenn du Assist zum Segeln fragst, zum Beispiel wann die Seebrise einsetzt oder wo es ruppig wird. Sie ändert nie eine Einstufung."
           }
         },
@@ -96,6 +100,7 @@
         "radius_out_of_range": "Wähle für den Kreis einen Radius zwischen 2 und 50 km (etwa 1 bis 30 mi).",
         "suggestions_unavailable": "Quellen in der Nähe konnten nicht gesucht werden. Du kannst ohne sie speichern und sie später hinzufügen, indem du das Revier bearbeitest.",
         "fetch_out_of_range": "Gib für die freie Wasserfläche 0,05 bis 100 km an (etwa 0,03 bis 60 mi).",
+        "depth_out_of_range": "Gib eine Tiefe zwischen −10 und 50 m ein (−33 bis 164 ft).",
         "invalid_sensor": "Wähle für jeden Messwert einen Sensor oder lass das Feld leer.",
         "notes_too_long": "Verwende höchstens 500 Zeichen."
       }
@@ -112,11 +117,13 @@
             "name": "Name",
             "size_class": "Größe",
             "length": "Länge",
+            "draft": "Tiefgang",
             "lights": "Positionslichter"
           },
           "data_description": {
             "name": "Zum Beispiel der Name des Bootes.",
             "size_class": "Jede Größe hat eigene Sicherheitsgrenzen für Wind, Böen und Wellen.",
+            "draft": "Wie tief das Boot ins Wasser reicht, mit abgesenktem Kiel oder Schwert. Zusammen mit der Mindesttiefe eines Reviers und dessen Gezeiten werden Stunden mit zu wenig Wasser unter dem Boot als „Nicht empfohlen“ eingestuft. Optional.",
             "lights": "Einschalten, wenn das Boot funktionierende Positionslichter hat. Dann zählen auch die Stunden nach Einbruch der Dunkelheit, innerhalb der Zeiten des Seglers."
           }
         },
@@ -126,11 +133,13 @@
             "name": "Name",
             "size_class": "Größe",
             "length": "Länge",
+            "draft": "Tiefgang",
             "lights": "Positionslichter"
           },
           "data_description": {
             "name": "Zum Beispiel der Name des Bootes.",
             "size_class": "Jede Größe hat eigene Sicherheitsgrenzen für Wind, Böen und Wellen.",
+            "draft": "Wie tief das Boot ins Wasser reicht, mit abgesenktem Kiel oder Schwert. Zusammen mit der Mindesttiefe eines Reviers und dessen Gezeiten werden Stunden mit zu wenig Wasser unter dem Boot als „Nicht empfohlen“ eingestuft. Optional.",
             "lights": "Einschalten, wenn das Boot funktionierende Positionslichter hat. Dann zählen auch die Stunden nach Einbruch der Dunkelheit, innerhalb der Zeiten des Seglers."
           }
         }
@@ -139,7 +148,8 @@
         "name_required": "Gib einen Namen ein.",
         "name_too_long": "Verwende höchstens 40 Zeichen.",
         "name_taken": "Ein anderes Boot hat schon diesen Namen.",
-        "length_out_of_range": "Gib eine Länge zwischen 1 und 50 m ein (3 bis 164 ft)."
+        "length_out_of_range": "Gib eine Länge zwischen 1 und 50 m ein (3 bis 164 ft).",
+        "draft_out_of_range": "Gib einen Tiefgang zwischen 0,1 und 10 m ein (0,3 bis 33 ft)."
       }
     },
     "sailor": {
@@ -614,6 +624,7 @@
     "check_again": "SailCast ist nur eine Entscheidungshilfe: Prüfe die Vorhersage und die amtlichen Warnungen noch einmal, bevor du aufs Wasser gehst.",
     "added_by": "Von SailCast eingetragen ({id})",
     "changed_title": "SailCast: Vorhersage geändert",
-    "changed": "Die Vorhersage für den geplanten Törn von {sailor} im Revier {spot} am {date}, {start} bis {end}, hat sich verschlechtert. Die Einstufung lautet jetzt „{level}“, die Wertung {score}. Sieh in SailCast nach, bevor du aufs Wasser gehst."
+    "changed": "Die Vorhersage für den geplanten Törn von {sailor} im Revier {spot} am {date}, {start} bis {end}, hat sich verschlechtert. Die Einstufung lautet jetzt „{level}“, die Wertung {score}. Sieh in SailCast nach, bevor du aufs Wasser gehst.",
+    "window_found": "{spot} mit {boat}, {date}: {window}"
   }
 }

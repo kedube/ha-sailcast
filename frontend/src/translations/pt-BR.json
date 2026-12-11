@@ -256,7 +256,7 @@
     "no_window": "Nenhuma janela boa",
     "not_sailing": "Não é um dos dias de velejar de {sailor}",
     "who": "{sailor} no barco {boat}:",
-    "confidence": "Confiança {confidence}: os três modelos costumam diferir em até {spread} nós.",
+    "confidence": "Confiança {confidence}: os três modelos globais costumam diferir em até {spread} nós.",
     "sizes": "Tamanhos de barco",
     "sizes_sub": "No nível de {sailor} ({skill})",
     "your_boat": "Seu barco",
@@ -265,7 +265,7 @@
     "size_changes": "{best} por pelo menos duas horas seguidas; {worst} às {time} ({why}).",
     "wind": "Vento",
     "wind_label": "Vento e rajadas ao longo do dia",
-    "key_wind": "Vento (mediana de 3 modelos)",
+    "key_wind": "Vento (mediana de 4 modelos)",
     "key_gusts": "Rajadas",
     "key_spread": "Diferença entre modelos",
     "key_window": "Melhor janela",
@@ -289,7 +289,16 @@
     "current_slack": "Corrente de {speed} nós (estofo)",
     "hours": "Hora a hora",
     "hours_sub": "Horas com luz do dia",
-    "hours_sub_lights": "Todas as horas, com luzes de navegação"
+    "hours_sub_lights": "Todas as horas, com luzes de navegação",
+    "written": "Previsão marítima",
+    "written_issued": "Emitida {time}",
+    "written_by": {
+      "nws": "Texto escrito pelo National Weather Service para a área marítima do local, exatamente como foi emitido.",
+      "eccc": "Data Source: Environment and Climate Change Canada. Texto escrito para a área marítima do local, exatamente como foi emitido."
+    },
+    "key_measured": "Medido: {source}",
+    "measured_wind": "Medido: {wind} nós",
+    "measured_gust": "Medido: {wind} nós, rajadas de até {gust} nós"
   },
   "ai": {
     "title": "Briefing por IA",
@@ -326,7 +335,14 @@
     "view_budget": "Para não ultrapassar as chamadas diárias gratuitas do Open-Meteo, até amanhã o vento aparece só nas áreas que o SailCast já tem.",
     "unavailable": "Não foi possível carregar o mapa de vento: {message}",
     "stale": "Este é o vento da previsão de {time}; o SailCast não conseguiu buscar uma mais recente.",
-    "credits": "Vento © Open-Meteo (CC BY 4.0), do melhor modelo dele para a área, de hora em hora, com pontos a cerca de 2 km uns dos outros de perto e mais espaçados ao afastar o mapa. Mapa © contribuidores do OpenStreetMap, sinalização náutica © OpenSeaMap. Não use para navegação."
+    "credits": "Vento © Open-Meteo (CC BY 4.0), do melhor modelo dele para a área, de hora em hora, com pontos a cerca de 2 km uns dos outros de perto e mais espaçados ao afastar o mapa. Mapa © contribuidores do OpenStreetMap, sinalização náutica © OpenSeaMap. Não use para navegação.",
+    "radar": "Radar de chuva",
+    "radar_time": "Radar às {time}",
+    "radar_failed": "Não foi possível carregar o radar de chuva.",
+    "radar_credit": {
+      "iem": "Radar: NWS NEXRAD via Iowa Environmental Mesonet.",
+      "rainviewer": "Radar: dados meteorológicos fornecidos pelo RainViewer."
+    }
   },
   "table": {
     "direction": "Direção",
@@ -348,7 +364,7 @@
   "sources": {
     "title": "De onde vêm estes números",
     "wind": "Vento e tempo",
-    "wind_text": "Modelos ECMWF IFS, GFS e ICON via Open-Meteo. O SailCast usa a mediana; a diferença entre os modelos define a confiança.",
+    "wind_text": "Modelos ECMWF IFS, GFS e ICON via Open-Meteo, com o GEM do Canadá para a velocidade do vento. O SailCast usa a mediana; a diferença entre ECMWF IFS, GFS e ICON define a confiança.",
     "waves": "Ondas",
     "waves_open": "A célula mais próxima do modelo marinho do Open-Meteo. Dentro de uma baía fechada, ele pode indicar ondas maiores do que as reais.",
     "waves_sheltered": "Para as direções em que este local é abrigado, o SailCast usa o maior valor entre a estimativa local e a metade da altura do modelo.",
@@ -386,7 +402,15 @@
       "nws_pin": "Alertas do National Weather Service para o marcador",
       "eccc": "Data Source: Environment and Climate Change Canada, {zone}",
       "meteoalarm": "MeteoAlarm, para o marcador, de {services}"
-    }
+    },
+    "accuracy": "Como os modelos se saíram",
+    "accuracy_text": "A previsão de vento feita com um dia de antecedência, comparada com as medições ({source}) dos últimos {days} dias. Erro médio:",
+    "accuracy_score": "{model}: {error}, {lean}",
+    "accuracy_median": "SailCast (a mediana)",
+    "accuracy_high": "superestimando em {value}",
+    "accuracy_low": "subestimando em {value}",
+    "accuracy_even": "sem tendência para cima ou para baixo",
+    "accuracy_note": "Apenas informativo: as classificações e as janelas continuam usando a mediana. Verificado uma vez por dia."
   },
   "settings": {
     "admin_note": "Estas configurações são as mesmas de Configurações → Dispositivos & serviços → SailCast, então uma alteração em qualquer um dos lugares aparece nos dois. Só administradores podem alterá-las.",
@@ -510,6 +534,9 @@
     "size_hint": "{lengths}. Atenção a partir de {caution} nós, perigoso a partir de {dangerous} nós.",
     "length_feet": "Comprimento (pés)",
     "length_meters": "Comprimento (m)",
+    "draft_feet": "Calado (pés)",
+    "draft_meters": "Calado (m)",
+    "draft_hint": "Opcional: a profundidade que o barco alcança abaixo da superfície da água. Com a profundidade mínima de um local, as horas em que a maré deixa pouca água sob o barco são classificadas como “não recomendado”.",
     "lights": "Luzes de navegação",
     "lights_hint": "Ative se o barco tem luzes de navegação funcionando. Assim as horas depois que escurece também contam, dentro dos horários do velejador.",
     "limits": "Limites para este tamanho, iguais em qualquer nível de experiência"
@@ -562,12 +589,24 @@
     "fetch_km": "Pista de vento (km)",
     "fetch_miles": "Pista de vento (mi)",
     "fetch_hint": "Opcional. O SailCast mede a água aberta em cada direção a partir do mapa; informe uma distância aqui só para substituir essa medição.",
+    "depth_feet": "Profundidade mínima referida ao nível de redução (pés)",
+    "depth_meters": "Profundidade mínima referida ao nível de redução (m)",
+    "depth_hint": "Opcional: a menor profundidade no seu trajeto de saída, como o canal ou a sua poita, conforme a carta náutica, negativa onde o fundo fica descoberto na maré baixa. Com o calado do barco e as marés do local, as horas com pouca água são classificadas como “não recomendado”.",
     "shore_measuring": "Medindo a água aberta ao redor do marcador…",
     "on_land": "Este marcador está em terra. Coloque-o na água onde você veleja, para que o SailCast possa calcular as ondas e a pista de vento.",
     "shore_open": "A água aberta chega a {distance} na direção {direction}, e o local fica exposto ao mar de {open}.",
     "shore_closed": "A água aberta chega a {distance} na direção {direction}.",
     "notes": "Notas para a IA",
-    "notes_hint": "Conhecimento local para a IA, usado no briefing e quando você pergunta ao Assist sobre velejar, como quando a brisa marítima entra ou onde o mar fica agitado. Nunca muda uma classificação."
+    "notes_hint": "Conhecimento local para a IA, usado no briefing e quando você pergunta ao Assist sobre velejar, como quando a brisa marítima entra ou onde o mar fica agitado. Nunca muda uma classificação.",
+    "find": "Busque um lugar ou informe coordenadas",
+    "find_placeholder": "Um lugar ou coordenadas",
+    "find_button": "Buscar",
+    "find_hint": "O nome de um lugar, ou coordenadas em graus decimais (32.71, -117.23) ou em graus e minutos (32°42.6′N 117°13.8′W).",
+    "find_searching": "Buscando…",
+    "find_results": "Lugares encontrados",
+    "find_none": "Nenhum lugar encontrado com esse nome. Tente uma cidade próxima ou informe coordenadas.",
+    "find_failed": "Não foi possível acessar a busca de lugares: {message}",
+    "find_credit": "Escolha um para mover o marcador até lá. Lugares © contribuidores do OpenStreetMap, via Photon."
   },
   "error": {
     "load": "Não foi possível carregar o SailCast: {message}",
@@ -577,6 +616,7 @@
     "name_taken": "Já existe outro com este nome.",
     "radius_out_of_range": "Use uma área de 2 a 50 km (cerca de 1 a 30 milhas).",
     "length_out_of_range": "Informe um comprimento entre 1 e 50 m (3 e 164 pés).",
+    "draft_out_of_range": "Informe um calado entre 0,1 e 10 m (0,3 e 33 pés).",
     "unknown_boat": "Escolha pelo menos um barco.",
     "no_days": "Escolha pelo menos um dia.",
     "end_before_start": "O término tem que ser depois do início.",
@@ -592,6 +632,7 @@
     "unknown_user": "Esse usuário do Home Assistant não existe mais.",
     "boat_in_use": "{sailor} só usa este barco. Dê outro barco a esse velejador primeiro.",
     "fetch_out_of_range": "Informe uma distância de água aberta entre 0,05 e 100 km (cerca de 0,03 a 60 milhas).",
+    "depth_out_of_range": "Informe uma profundidade entre −10 e 50 m (−33 e 164 pés).",
     "invalid_sensor": "Escolha um sensor para cada leitura, ou nenhum.",
     "notes_too_long": "Use no máximo 500 caracteres.",
     "invalid_source": "Escolha uma das fontes sugeridas, ou nenhuma."
@@ -621,6 +662,9 @@
     "waves": "Ondas de {range}.",
     "against_flood": "Vento contra a enchente por volta de {span}: espere mar mais picado, com ondas mais íngremes.",
     "against_ebb": "Vento contra a vazante por volta de {span}: espere mar mais picado, com ondas mais íngremes.",
+    "strong_flood": "A enchente chega a {current} nós por volta de {span}, metade ou mais da sua velocidade provável com esse vento. Contra ela, você pode mal conseguir avançar, então planeje voltar a favor dela.",
+    "strong_ebb": "A vazante chega a {current} nós por volta de {span}, metade ou mais da sua velocidade provável com esse vento. Contra ela, você pode mal conseguir avançar, então planeje voltar a favor dela.",
+    "too_shallow": "Raso demais para o seu calado de {draft} por volta de {span}: a maré deixa cerca de {water} de água na profundidade mínima do local.",
     "offshore": "O vento sopra da praia para o mar. Se você emborcar, vai derivar para longe da costa, então fique perto da praia.",
     "water": "Água a {temperature}.",
     "rain": "Chuva provável ({chance}%).",
@@ -647,6 +691,7 @@
     "thunderstorms": "trovoadas previstas",
     "thunderstorms_possible": "possibilidade de trovoadas",
     "lightning": "raios a {distance}",
+    "too_shallow": "raso demais ({water} de água para um calado de {draft})",
     "visibility_measured": "visibilidade de {visibility} MN, medida nas proximidades"
   },
   "level": {
@@ -780,5 +825,26 @@
     "LAT": "nível da menor maré astronômica",
     "MSL": "nível médio do mar",
     "NAP": "NAP, próximo ao nível médio do mar"
+  },
+  "trend": {
+    "building": "Vento aumentando {change} nós nas próximas {hours} horas",
+    "easing": "Vento diminuindo {change} nós nas próximas {hours} horas",
+    "steady": "Vento mantendo a intensidade nas próximas {hours} horas",
+    "holding": "direção estável em {point}",
+    "veering": "rondando para a direita de {from} para {to}",
+    "backing": "rondando para a esquerda de {from} para {to}",
+    "line": "{wind}, {direction}.",
+    "line_wind": "{wind}."
+  },
+  "card": {
+    "loading": "Carregando a previsão…",
+    "failed": "Não foi possível carregar a previsão do SailCast: {message}",
+    "set_up": "Adicione um local, um barco e um velejador no SailCast para ver a previsão aqui.",
+    "next": "Próxima janela boa",
+    "when": "{day}, {span}",
+    "when_today": "Hoje, {span}",
+    "default": "Deixe em branco para usar a última escolha feita no painel do SailCast.",
+    "all_day": "O dia todo: {why}.",
+    "changes": "{worst} às {time}: {why}."
   }
 }

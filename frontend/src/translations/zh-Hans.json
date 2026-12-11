@@ -256,7 +256,7 @@
     "no_window": "没有合适的窗口",
     "not_sailing": "不是 {sailor} 的航行日",
     "who": "{sailor} 驾驶 {boat}：",
-    "confidence": "可信度{confidence}：三个模型的风速通常相差不超过 {spread} 节。",
+    "confidence": "可信度{confidence}：三个全球模型的风速通常相差不超过 {spread} 节。",
     "sizes": "船只尺寸",
     "sizes_sub": "按 {sailor} 的技能水平（{skill}）",
     "your_boat": "您的船",
@@ -265,7 +265,7 @@
     "size_changes": "至少连续两小时为“{best}”；{time} 为“{worst}”（{why}）。",
     "wind": "风",
     "wind_label": "全天风速和阵风",
-    "key_wind": "风速（3 个模型的中间值）",
+    "key_wind": "风速（4 个模型的中位数）",
     "key_gusts": "阵风",
     "key_spread": "模型差异",
     "key_window": "最佳窗口",
@@ -289,7 +289,16 @@
     "current_slack": "潮流 {speed} 节（憩流）",
     "hours": "逐小时",
     "hours_sub": "白天时段",
-    "hours_sub_lights": "所有时段（有航行灯）"
+    "hours_sub_lights": "所有时段（有航行灯）",
+    "written": "海上预报",
+    "written_issued": "发布于 {time}",
+    "written_by": {
+      "nws": "由 National Weather Service 为该地点所在海区撰写，按发布原文显示。",
+      "eccc": "Data Source: Environment and Climate Change Canada。为该地点所在海区发布，按发布原文显示。"
+    },
+    "key_measured": "实测：{source}",
+    "measured_wind": "实测 {wind} 节",
+    "measured_gust": "实测 {wind} 节，阵风达 {gust} 节"
   },
   "ai": {
     "title": "AI 简报",
@@ -326,7 +335,14 @@
     "view_budget": "为了不超出 Open-Meteo 每日的免费调用次数，明天之前风场只显示 SailCast 已有数据的区域。",
     "unavailable": "风场图无法加载：{message}",
     "stale": "这是 {time} 预报的风况；SailCast 无法获取更新的预报。",
-    "credits": "风数据 © Open-Meteo（CC BY 4.0），来自其在该地区的最佳模型，逐小时更新；近看时数据点间距约 2 公里，缩小地图时间距更大。地图 © OpenStreetMap 贡献者，航标 © OpenSeaMap。不可用于导航。"
+    "credits": "风数据 © Open-Meteo（CC BY 4.0），来自其在该地区的最佳模型，逐小时更新；近看时数据点间距约 2 公里，缩小地图时间距更大。地图 © OpenStreetMap 贡献者，航标 © OpenSeaMap。不可用于导航。",
+    "radar": "降雨雷达",
+    "radar_time": "{time} 的雷达图",
+    "radar_failed": "降雨雷达无法加载。",
+    "radar_credit": {
+      "iem": "雷达：NWS NEXRAD，经由 Iowa Environmental Mesonet。",
+      "rainviewer": "雷达：气象数据由 RainViewer 提供。"
+    }
   },
   "table": {
     "direction": "风向",
@@ -348,7 +364,7 @@
   "sources": {
     "title": "数据来源",
     "wind": "风和天气",
-    "wind_text": "通过 Open-Meteo 获取的 ECMWF IFS、GFS 和 ICON 模型。SailCast 采用中间值；各模型之间的差异决定可信度。",
+    "wind_text": "通过 Open-Meteo 获取的 ECMWF IFS、GFS 和 ICON 模型，风速另加加拿大的 GEM 模型。SailCast 采用中间值；ECMWF IFS、GFS 和 ICON 之间的差异决定可信度。",
     "waves": "浪",
     "waves_open": "Open-Meteo 海洋模型中最近的网格点。在封闭的海湾内，数值可能偏高。",
     "waves_sheltered": "对于此地点受遮挡的方向，SailCast 取本地估算值与模型浪高一半两者中的较大者。",
@@ -386,7 +402,15 @@
       "nws_pin": "National Weather Service 针对图钉位置的预警",
       "eccc": "Data Source: Environment and Climate Change Canada, {zone}",
       "meteoalarm": "MeteoAlarm，针对图钉位置，来自 {services}"
-    }
+    },
+    "accuracy": "各模型的准确度",
+    "accuracy_text": "过去 {days} 天提前一天的风速预报与 {source} 实测值的对比。平均偏差：",
+    "accuracy_score": "{model}：{error}，{lean}",
+    "accuracy_median": "SailCast（中间值）",
+    "accuracy_high": "偏高 {value}",
+    "accuracy_low": "偏低 {value}",
+    "accuracy_even": "无明显偏高或偏低",
+    "accuracy_note": "仅作展示：评级和航行窗口仍采用中间值。每天计算一次。"
   },
   "settings": {
     "admin_note": "这些设置与“设置 → 设备与服务 → SailCast”中的相同，在任一处更改都会同步到另一处。只有管理员可以更改。",
@@ -510,6 +534,9 @@
     "size_hint": "{lengths}。风速 {caution} 节起为“注意”，{dangerous} 节起为“危险”。",
     "length_feet": "长度（英尺）",
     "length_meters": "长度（米）",
+    "draft_feet": "吃水（英尺）",
+    "draft_meters": "吃水（米）",
+    "draft_hint": "可选：船体没入水下的深度。如果地点设置了最浅水深，潮汐使船下水深不足的时段为“不建议”。",
     "lights": "航行灯",
     "lights_hint": "如果船上有可正常使用的航行灯，请打开。这样天黑后的时段也会计入，但仍须在帆船手的时间之内。",
     "limits": "此尺寸的限值，在所有技能水平下都相同"
@@ -562,12 +589,24 @@
     "fetch_km": "上风开阔水面（公里）",
     "fetch_miles": "上风开阔水面（英里）",
     "fetch_hint": "可选。SailCast 会根据地图测量各个方向的开阔水面；只有需要用一个固定距离替代测量结果时，才在此设置。",
+    "depth_feet": "海图基准面以下的最浅水深（英尺）",
+    "depth_meters": "海图基准面以下的最浅水深（米）",
+    "depth_hint": "可选：出航途中最浅处的水深，例如航道或您的系泊处，以海图上的数值为准；干出处填负值。结合船的吃水和该地点的潮汐，水深不足的时段为“不建议”。",
     "shore_measuring": "正在测量图钉周围的开阔水面…",
     "on_land": "此图钉位于陆地上。请将其放在您航行的水面上，以便 SailCast 推算浪和风区。",
     "shore_open": "开阔水面向{direction}延伸 {distance}，该地点在{open}方向直面大海。",
     "shore_closed": "开阔水面向{direction}延伸 {distance}。",
     "notes": "给 AI 的备注",
-    "notes_hint": "供 AI 参考的当地经验，用于简报以及您向 Assist 询问航行时，例如海风何时吹起、哪里浪大。它绝不会改变评级。"
+    "notes_hint": "供 AI 参考的当地经验，用于简报以及您向 Assist 询问航行时，例如海风何时吹起、哪里浪大。它绝不会改变评级。",
+    "find": "搜索地名或输入坐标",
+    "find_placeholder": "地名或坐标",
+    "find_button": "查找",
+    "find_hint": "地名，或坐标：十进制度数（32.71, -117.23）或度和分（32°42.6′N 117°13.8′W）。",
+    "find_searching": "正在搜索…",
+    "find_results": "搜索结果",
+    "find_none": "没有找到这个名称的地方。请试试附近的城镇，或输入坐标。",
+    "find_failed": "无法连接地名搜索：{message}",
+    "find_credit": "选择一项即可将图钉移到该处。地名 © OpenStreetMap 贡献者，经由 Photon。"
   },
   "error": {
     "load": "SailCast 无法加载：{message}",
@@ -577,6 +616,7 @@
     "name_taken": "已有其他项目使用此名称。",
     "radius_out_of_range": "请将范围设为 2 至 50 公里（约 1 至 30 英里）。",
     "length_out_of_range": "请输入 1 至 50 米（3 至 164 英尺）之间的长度。",
+    "draft_out_of_range": "请输入 0.1 至 10 米（0.3 至 33 英尺）之间的吃水。",
     "unknown_boat": "请至少选择一条船。",
     "no_days": "请至少选择一天。",
     "end_before_start": "结束时间必须晚于开始时间。",
@@ -592,6 +632,7 @@
     "unknown_user": "该 Home Assistant 用户已不存在。",
     "boat_in_use": "{sailor} 只驾驶这条船。请先为其添加另一条船。",
     "fetch_out_of_range": "请将开阔水面设为 0.05 至 100 公里（约 0.03 至 60 英里）。",
+    "depth_out_of_range": "请输入 −10 至 50 米（−33 至 164 英尺）之间的水深。",
     "invalid_sensor": "请为每项读数选择一个传感器，或选择“无”。",
     "notes_too_long": "请使用不超过 500 个字符。",
     "invalid_source": "请选择一个建议的来源，或选择“无”。"
@@ -621,6 +662,9 @@
     "waves": "浪高 {range}。",
     "against_flood": "约 {span}，风与涨潮流相逆：预计短促陡浪加剧。",
     "against_ebb": "约 {span}，风与落潮流相逆：预计短促陡浪加剧。",
+    "strong_flood": "约 {span}，涨潮流最大可达 {current} 节，达到您在这种风力下预计航速的一半或以上。逆流时您可能几乎无法前进，所以请计划顺流返航。",
+    "strong_ebb": "约 {span}，落潮流最大可达 {current} 节，达到您在这种风力下预计航速的一半或以上。逆流时您可能几乎无法前进，所以请计划顺流返航。",
+    "too_shallow": "约 {span} 水太浅，您的船吃水 {draft}：届时该地点最浅处的水深只有约 {water}。",
     "offshore": "风从岸上吹向水面。如果翻船，您会漂离岸边，所以请靠近岸边航行。",
     "water": "水温 {temperature}。",
     "rain": "可能下雨（{chance}%）。",
@@ -647,6 +691,7 @@
     "thunderstorms": "预报有雷暴",
     "thunderstorms_possible": "可能有雷暴",
     "lightning": "闪电距离 {distance}",
+    "too_shallow": "水太浅（吃水 {draft}，水深仅 {water}）",
     "visibility_measured": "能见度 {visibility} 海里（附近实测）"
   },
   "level": {
@@ -780,5 +825,26 @@
     "LAT": "最低天文潮面",
     "MSL": "平均海平面",
     "NAP": "NAP（接近平均海平面）"
+  },
+  "trend": {
+    "building": "未来 {hours} 小时风速增强 {change} 节",
+    "easing": "未来 {hours} 小时风速减弱 {change} 节",
+    "steady": "未来 {hours} 小时风速平稳",
+    "holding": "风向稳定在{point}",
+    "veering": "风向由{from}顺转至{to}",
+    "backing": "风向由{from}逆转至{to}",
+    "line": "{wind}，{direction}。",
+    "line_wind": "{wind}。"
+  },
+  "card": {
+    "loading": "正在加载预报…",
+    "failed": "SailCast 无法加载预报：{message}",
+    "set_up": "在 SailCast 中添加一个地点、一条船和一位帆船手，即可在此查看预报。",
+    "next": "下一个合适的窗口",
+    "when": "{day} {span}",
+    "when_today": "今天 {span}",
+    "default": "留空则使用在 SailCast 面板中最后选择的项。",
+    "all_day": "全天：{why}。",
+    "changes": "{time} 为“{worst}”：{why}。"
   }
 }

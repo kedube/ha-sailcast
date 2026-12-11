@@ -256,7 +256,7 @@
     "no_window": "Žádné dobré okno",
     "not_sailing": "Není to den, kdy {sailor} pluje",
     "who": "{sailor} na lodi {boat}:",
-    "confidence": "Spolehlivost {confidence}: tři modely se obvykle shodují v rozmezí {spread} kn.",
+    "confidence": "Spolehlivost {confidence}: tři globální modely se obvykle shodují v rozmezí {spread} kn.",
     "sizes": "Velikosti lodí",
     "sizes_sub": "Na úrovni, kterou má {sailor} ({skill})",
     "your_boat": "Vaše loď",
@@ -265,7 +265,7 @@
     "size_changes": "{best} alespoň dvě hodiny v kuse; {worst} kolem {time} ({why}).",
     "wind": "Vítr",
     "wind_label": "Vítr a nárazy během dne",
-    "key_wind": "Vítr (prostřední ze 3 modelů)",
+    "key_wind": "Vítr (medián ze 4 modelů)",
     "key_gusts": "Nárazy",
     "key_spread": "Rozptyl modelů",
     "key_window": "Nejlepší okno",
@@ -289,7 +289,16 @@
     "current_slack": "Proud {speed} kn (stojatá voda)",
     "hours": "Hodinu po hodině",
     "hours_sub": "Hodiny za denního světla",
-    "hours_sub_lights": "Všechny hodiny, s navigačními světly"
+    "hours_sub_lights": "Všechny hodiny, s navigačními světly",
+    "written": "Námořní předpověď",
+    "written_issued": "Vydáno {time}",
+    "written_by": {
+      "nws": "Text od National Weather Service pro mořskou oblast tohoto místa, v původním znění.",
+      "eccc": "Data Source: Environment and Climate Change Canada. Text pro mořskou oblast tohoto místa, v původním znění."
+    },
+    "key_measured": "Naměřeno: {source}",
+    "measured_wind": "Naměřeno {wind} kn",
+    "measured_gust": "Naměřeno {wind} kn, v nárazech až {gust} kn"
   },
   "ai": {
     "title": "Přehled od AI",
@@ -326,7 +335,14 @@
     "view_budget": "Aby SailCast nepřekročil denní limit bezplatných volání Open-Meteo, ukazuje vítr do zítřka jen v oblastech, které už má.",
     "unavailable": "Mapu větru se nepodařilo načíst: {message}",
     "stale": "Toto je vítr podle předpovědi načtené {time}; novější SailCast nemohl stáhnout.",
-    "credits": "Vítr © Open-Meteo (CC BY 4.0), z jeho nejlepšího modelu pro danou oblast, po hodinách, s body zhruba po 2 km zblízka a řidšími při oddálení. Mapa © přispěvatelé OpenStreetMap, námořní značky © OpenSeaMap. Není určeno k navigaci."
+    "credits": "Vítr © Open-Meteo (CC BY 4.0), z jeho nejlepšího modelu pro danou oblast, po hodinách, s body zhruba po 2 km zblízka a řidšími při oddálení. Mapa © přispěvatelé OpenStreetMap, námořní značky © OpenSeaMap. Není určeno k navigaci.",
+    "radar": "Srážkový radar",
+    "radar_time": "Radar z {time}",
+    "radar_failed": "Srážkový radar se nepodařilo načíst.",
+    "radar_credit": {
+      "iem": "Radar: NWS NEXRAD přes Iowa Environmental Mesonet.",
+      "rainviewer": "Radar: meteorologická data poskytuje RainViewer."
+    }
   },
   "table": {
     "direction": "Směr",
@@ -348,7 +364,7 @@
   "sources": {
     "title": "Odkud tato čísla pocházejí",
     "wind": "Vítr a počasí",
-    "wind_text": "Modely ECMWF IFS, GFS a ICON přes Open-Meteo. SailCast používá prostřední hodnotu; rozptyl mezi modely určuje spolehlivost.",
+    "wind_text": "Modely ECMWF IFS, GFS a ICON přes Open-Meteo a pro rychlost větru i kanadský GEM. SailCast používá prostřední hodnotu; rozptyl mezi ECMWF IFS, GFS a ICON určuje spolehlivost.",
     "waves": "Vlny",
     "waves_open": "Nejbližší buňka mořského modelu Open-Meteo. V uzavřené zátoce může vlny nadhodnocovat.",
     "waves_sheltered": "Ze směrů, před kterými je toto místo chráněné, používá SailCast vyšší z hodnot: místní odhad, nebo polovinu výšky podle modelu.",
@@ -386,7 +402,15 @@
       "nws_pin": "Výstrahy National Weather Service pro polohu špendlíku",
       "eccc": "Data Source: Environment and Climate Change Canada, {zone}",
       "meteoalarm": "MeteoAlarm pro polohu špendlíku, zdroj: {services}"
-    }
+    },
+    "accuracy": "Jak si modely vedly",
+    "accuracy_text": "Předpověď větru na den dopředu ve srovnání s měřením ({source}) během posledních {days} dní. Průměrná chyba:",
+    "accuracy_score": "{model}: {error}, {lean}",
+    "accuracy_median": "SailCast (prostřední hodnota)",
+    "accuracy_high": "nadhodnocuje o {value}",
+    "accuracy_low": "podhodnocuje o {value}",
+    "accuracy_even": "ani nenadhodnocuje, ani nepodhodnocuje",
+    "accuracy_note": "Jen pro informaci: hodnocení a okna dál vycházejí z prostřední hodnoty. Kontroluje se jednou denně."
   },
   "settings": {
     "admin_note": "Jsou to stejná nastavení jako v Nastavení → Zařízení a služby → SailCast, takže změna na jednom místě se projeví na obou. Měnit je mohou jen správci.",
@@ -510,6 +534,9 @@
     "size_hint": "{lengths}. „Opatrně“ od {caution} kn, „nebezpečné“ od {dangerous} kn.",
     "length_feet": "Délka (ft)",
     "length_meters": "Délka (m)",
+    "draft_feet": "Ponor (ft)",
+    "draft_meters": "Ponor (m)",
+    "draft_hint": "Nepovinné: jak hluboko loď sahá pod hladinu. Pokud má místo zadanou nejmenší hloubku, hodnotí se hodiny, kdy příliv a odliv nechá pod lodí příliš málo vody, jako „nedoporučeno“.",
     "lights": "Navigační světla",
     "lights_hint": "Zapněte, pokud má loď funkční navigační světla. Pak se počítají i hodiny po setmění, v rámci časů jachtaře.",
     "limits": "Limity pro tuto velikost, stejné na každé úrovni"
@@ -562,12 +589,24 @@
     "fetch_km": "Volná voda na návětrné straně (km)",
     "fetch_miles": "Volná voda na návětrné straně (mi)",
     "fetch_hint": "Nepovinné. SailCast měří volnou vodu v každém směru z mapy; jednu vzdálenost sem zadejte, jen pokud chcete měření nahradit.",
+    "depth_feet": "Nejmenší hloubka vůči nule map (ft)",
+    "depth_meters": "Nejmenší hloubka vůči nule map (m)",
+    "depth_hint": "Nepovinné: nejmenší hloubka na trase, kudy vyplouváte, například v plavebním kanálu nebo u kotviště, jak ji udává mapa; tam, kde dno vysychá, je záporná. Podle ponoru lodi a přílivu a odlivu v místě se hodiny s příliš malou vodou hodnotí jako „nedoporučeno“.",
     "shore_measuring": "Měření volné vody kolem špendlíku…",
     "on_land": "Špendlík je na souši. Umístěte ho na vodu, kde plujete, aby SailCast mohl spočítat vlny a délku rozběhu.",
     "shore_open": "Volná voda sahá {distance} směrem na {direction} a místo je otevřené k moři ze směrů {open}.",
     "shore_closed": "Volná voda sahá {distance} směrem na {direction}.",
     "notes": "Poznámky pro AI",
-    "notes_hint": "Místní znalosti pro AI, které využívá v přehledu a když se Assistu ptáte na plachtění, například kdy se zvedá mořský vánek nebo kde se dělají krátké strmé vlny. Nikdy nemění hodnocení."
+    "notes_hint": "Místní znalosti pro AI, které využívá v přehledu a když se Assistu ptáte na plachtění, například kdy se zvedá mořský vánek nebo kde se dělají krátké strmé vlny. Nikdy nemění hodnocení.",
+    "find": "Najděte lokalitu, nebo zadejte souřadnice",
+    "find_placeholder": "Lokalita, nebo souřadnice",
+    "find_button": "Hledat",
+    "find_hint": "Název lokality, nebo souřadnice v desetinných stupních (32.71, -117.23) či ve stupních a minutách (32°42.6′N 117°13.8′W).",
+    "find_searching": "Hledání…",
+    "find_results": "Nalezené lokality",
+    "find_none": "Lokalita s tímto názvem nebyla nalezena. Zkuste nedaleké město, nebo zadejte souřadnice.",
+    "find_failed": "Vyhledávání lokalit není dostupné: {message}",
+    "find_credit": "Výběrem lokality na ni přesunete špendlík. Lokality © přispěvatelé OpenStreetMap, přes Photon."
   },
   "error": {
     "load": "SailCast se nepodařilo načíst: {message}",
@@ -577,6 +616,7 @@
     "name_taken": "Toto jméno už je použité.",
     "radius_out_of_range": "Zadejte oblast 2 až 50 km (asi 1 až 30 mil).",
     "length_out_of_range": "Zadejte délku od 1 do 50 m (3 až 164 ft).",
+    "draft_out_of_range": "Zadejte ponor od 0,1 do 10 m (0,3 až 33 ft).",
     "unknown_boat": "Vyberte alespoň jednu loď.",
     "no_days": "Vyberte alespoň jeden den.",
     "end_before_start": "Konec musí být po začátku.",
@@ -592,6 +632,7 @@
     "unknown_user": "Tento uživatel Home Assistant už neexistuje.",
     "boat_in_use": "{sailor} pluje jen na této lodi. Nejdřív jachtaři přiřaďte jinou loď.",
     "fetch_out_of_range": "Zadejte volnou vodu 0,05 až 100 km (asi 0,03 až 60 mil).",
+    "depth_out_of_range": "Zadejte hloubku od −10 do 50 m (−33 až 164 ft).",
     "invalid_sensor": "Pro každé měření vyberte senzor, nebo žádný.",
     "notes_too_long": "Použijte nejvýše 500 znaků.",
     "invalid_source": "Vyberte jeden z navrhovaných zdrojů, nebo žádný."
@@ -621,6 +662,9 @@
     "waves": "Vlny {range}.",
     "against_flood": "Přibližně v době {span} fouká vítr proti přílivovému proudu: počítejte se strmějšími krátkými vlnami.",
     "against_ebb": "Přibližně v době {span} fouká vítr proti odlivovému proudu: počítejte se strmějšími krátkými vlnami.",
+    "strong_flood": "Přibližně v době {span} dosahuje přílivový proud až {current} kn, tedy poloviny nebo více vaší pravděpodobné rychlosti v tomto větru. Proti němu se možná sotva pohnete vpřed, proto si naplánujte návrat po proudu.",
+    "strong_ebb": "Přibližně v době {span} dosahuje odlivový proud až {current} kn, tedy poloviny nebo více vaší pravděpodobné rychlosti v tomto větru. Proti němu se možná sotva pohnete vpřed, proto si naplánujte návrat po proudu.",
+    "too_shallow": "Přibližně v době {span} je pro váš ponor {draft} příliš mělko: v místě nejmenší hloubky je při tomto stavu hladiny asi {water} vody.",
     "offshore": "Vítr fouká od břehu. Pokud se převrhnete, bude vás unášet pryč od břehu, proto se držte blízko něj.",
     "water": "Voda {temperature}.",
     "rain": "Pravděpodobně déšť ({chance} %).",
@@ -647,6 +691,7 @@
     "thunderstorms": "předpověď bouřek",
     "thunderstorms_possible": "možné bouřky",
     "lightning": "blesk ve vzdálenosti {distance}",
+    "too_shallow": "příliš mělko ({water} vody při ponoru {draft})",
     "visibility_measured": "viditelnost {visibility} NM, naměřeno poblíž"
   },
   "level": {
@@ -780,5 +825,26 @@
     "LAT": "nejnižší astronomickou hladinou",
     "MSL": "střední hladinou moře",
     "NAP": "NAP (zhruba střední hladina moře)"
+  },
+  "trend": {
+    "building": "Vítr během příštích {hours} hodin zesílí o {change} kn",
+    "easing": "Vítr během příštích {hours} hodin zeslábne o {change} kn",
+    "steady": "Vítr si během příštích {hours} hodin udrží sílu",
+    "holding": "směr zůstane {point}",
+    "veering": "stočí se doprava z {from} na {to}",
+    "backing": "stočí se doleva z {from} na {to}",
+    "line": "{wind}, {direction}.",
+    "line_wind": "{wind}."
+  },
+  "card": {
+    "loading": "Načítání předpovědi…",
+    "failed": "Předpověď SailCast se nepodařilo načíst: {message}",
+    "set_up": "Přidejte v SailCast místo, loď a jachtaře a předpověď se zobrazí zde.",
+    "next": "Další dobré okno",
+    "when": "{day}, {span}",
+    "when_today": "Dnes, {span}",
+    "default": "Ponechte prázdné, chcete-li použít poslední volbu z panelu SailCast.",
+    "all_day": "Celý den: {why}.",
+    "changes": "{worst} kolem {time}: {why}."
   }
 }

@@ -1,13 +1,13 @@
 /**
  * The day view: the verdict and advice, a rating for each boat size, wind
- * and tide charts with a readout under the pointer, the hours in a table, and
- * where the numbers come from.
+ * and tide charts with a readout under the pointer, the forecaster's written
+ * forecast, the hours in a table, and where the numbers come from.
  */
 import { html, nothing, svg, type SVGTemplateResult, type TemplateResult } from "lit";
 
 import { aiChanged, writtenText } from "./briefing";
 import { dayAndDate, isToday, plannedFor, type Ctx } from "./context";
-import { band, localHours, localTime } from "./format";
+import { band, localHours, localTime, ms } from "./format";
 import { arrow, icon, ring, type IconName } from "./glyphs";
 import {
   adviceText,
@@ -18,8 +18,9 @@ import {
   reasonsText,
   savedSourceText,
   sourceText,
+  trendText,
 } from "./text";
-import type { Day, Hour, Level } from "./types";
+import type { AccuracyScore, Day, Hour, Level } from "./types";
 import {
   addIcon,
   addText,
@@ -53,6 +54,8 @@ function windCell(knots: number): string {
   const light = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
   return `background:rgb(${r},${g},${b});color:${light > 0.5 ? "#0e171d" : "#ffffff"}`;
 }
+
+const HOUR_MS = 3_600_000;
 
 const LEVEL_INDEX: Record<Level, number> = {
   good: 0,
@@ -208,6 +211,7 @@ export function dayView(ctx: Ctx, width: number): TemplateResult {
       </section>
     </div>
     ${windChart(ctx, day, hours, width)} ${tideChart(ctx, day, hours, width)}
+    ${writtenCard(ctx, day)}
     <section class="card">
       <div class="card-head">
         <h2>${t("day.hours")}</h2>
@@ -224,6 +228,43 @@ export function dayView(ctx: Ctx, width: number): TemplateResult {
     </section>
     ${sourcesCard(ctx)}
   `;
+}
+
+/**
+ * The forecaster's written marine forecast for the day, as written: in
+ * French for a French speaker where ECCC writes one, otherwise in English.
+ */
+function writtenCard(ctx: Ctx, day: Day): TemplateResult | typeof nothing {
+  const { t, fmt } = ctx;
+  const forecast = ctx.forecast!;
+  const provider = forecast.forecast_text_provider;
+  if (!provider || !day.forecast_text.length) return nothing;
+  const french = fmt.language.toLowerCase().startsWith("fr");
+  const words = (by: Record<string, string>): string =>
+    (french && by.fr) || by.en || Object.values(by)[0] || "";
+  const issued = forecast.forecast_text_issued;
+  return html`<section class="card sources written">
+    <div class="card-head">
+      <h2>${t("day.written")}</h2>
+      ${
+        issued
+          ? html`<span class="small"
+              >${t("day.written_issued", {
+                time: `${fmt.weekday(localTime(issued, fmt.zone).date)} ${fmt.clock(issued)}`,
+              })}</span
+            >`
+          : nothing
+      }
+    </div>
+    <dl>
+      ${day.forecast_text.map(
+        (period) =>
+          html`<dt>${words(period.name)}</dt>
+            <dd>${words(period.text)}</dd>`,
+      )}
+    </dl>
+    <small class="notice">${t(`day.written_by.${provider}`)}</small>
+  </section>`;
 }
 
 function sizeRow(ctx: Ctx, day: Day, size: (typeof SIZES)[number]): TemplateResult {
@@ -351,7 +392,20 @@ function windChart(ctx: Ctx, day: Day, hours: Hour[], width: number): TemplateRe
   const at = (hour: Hour): number => localTime(hour.time, zone).hour;
   const models = (hour: Hour): number[] =>
     hour.models.filter((value): value is number => value !== null);
-  const peak = Math.max(...hours.map((hour) => Math.max(hour.gust, ...models(hour))));
+  // Today, the wind measured since midnight, left of now.
+  const today = isToday(ctx, day);
+  const measured = today ? ctx.forecast!.measured : null;
+  const since = (points: { time: string; value: number }[]): [number, number][] =>
+    points
+      .map((point): [number, number] => [sinceMidnight(point.time, day.date, zone), point.value])
+      .filter(([hour]) => hour >= 0 && hour <= 23);
+  const measuredWind = measured ? since(measured.wind) : [];
+  const measuredGust = measured ? since(measured.gust) : [];
+  const peak = Math.max(
+    ...hours.map((hour) => Math.max(hour.gust, ...models(hour))),
+    ...measuredWind.map(([, value]) => value),
+    ...measuredGust.map(([, value]) => value),
+  );
   const top = Math.max(15, Math.ceil((peak + 2) / 5) * 5);
   const y = (value: number): number =>
     frame.top + (1 - value / top) * (frame.height - frame.top - frame.bottom);
@@ -382,13 +436,41 @@ function windChart(ctx: Ctx, day: Day, hours: Hour[], width: number): TemplateRe
     ? svg`<rect x=${x(from)} y=${frame.top} width=${Math.max(0, x(until) - x(from))} height=${frame.height - frame.top - frame.bottom} fill="var(--sc-window)"></rect>
       <text class="ax-strong" x=${x(from)} y=${frame.top - 20} dx="2">${t("day.best", { span: fmt.span(best.start, best.end) })}</text>`
     : svg``;
+  const observed = measuredWind.length
+    ? svg`<path d=${`M${measuredWind.map(([hour, value]) => `${x(hour).toFixed(1)},${y(value).toFixed(1)}`).join("L")}`} fill="none" stroke="var(--sc-fg)" stroke-width="1.2" opacity=".7"></path>
+      ${measuredWind.map(([hour, value]) => svg`<circle cx=${x(hour).toFixed(1)} cy=${y(value).toFixed(1)} r="2.2" fill="var(--sc-fg)"></circle>`)}
+      ${measuredGust.map(([hour, value]) => svg`<circle cx=${x(hour).toFixed(1)} cy=${y(value).toFixed(1)} r="2.2" fill="none" stroke="var(--sc-chart-gust)" stroke-width="1.2"></circle>`)}`
+    : svg``;
+  // What was measured in an hour: its last reading.
+  const measuredIn = (
+    points: { time: string; value: number }[] | undefined,
+    hour: Hour,
+  ): number | undefined =>
+    points
+      ?.filter(
+        (point) => ms(point.time) >= ms(hour.time) && ms(point.time) < ms(hour.time) + HOUR_MS,
+      )
+      .at(-1)?.value;
   const readout = (hour: Hour): TemplateResult => {
     const values = models(hour);
+    const wind = measuredIn(measured?.wind, hour);
+    const gust = measuredIn(measured?.gust, hour);
     return html`<b>${fmt.clock(hour.time)}</b>
       <div>
         ${compass(t, hour.direction)}
         ${t("tip.wind", { wind: fmt.number(hour.wind), gust: fmt.number(hour.gust) })}
       </div>
+      ${
+        wind === undefined
+          ? nothing
+          : html`<div>
+              ${
+                gust === undefined
+                  ? t("day.measured_wind", { wind: fmt.number(wind) })
+                  : t("day.measured_gust", { wind: fmt.number(wind), gust: fmt.number(gust) })
+              }
+            </div>`
+      }
       ${
         values.length
           ? html`<div class="muted">
@@ -405,18 +487,30 @@ function windChart(ctx: Ctx, day: Day, hours: Hour[], width: number): TemplateRe
       }
       ${hour.daylight ? nothing : html`<div class="muted">${t("legend.dark")}</div>`}`;
   };
+  const trend = today ? trendText(fmt, t, ctx.forecast!.trend) : null;
   return html`<section class="card">
     <div class="card-head">
       <h2>${t("day.wind")}</h2>
       <div class="key">
         <span><i style="background:var(--sc-chart-wind)"></i>${t("day.key_wind")}</span>
         <span><i style="background:var(--sc-chart-gust)"></i>${t("day.key_gusts")}</span>
+        ${
+          measured && measuredWind.length
+            ? html`<span
+                ><i style="background:var(--sc-fg);height:5px;width:5px;border-radius:50%"></i>${t(
+                  "day.key_measured",
+                  { source: sourceText(t, measured.kind, measured.station) },
+                )}</span
+              >`
+            : nothing
+        }
         <span
           ><i style="background:var(--sc-chart-spread);height:9px"></i>${t("day.key_spread")}</span
         >
         <span><i style="background:var(--sc-window);height:9px"></i>${t("day.key_window")}</span>
       </div>
     </div>
+    ${trend ? html`<p class="small trend">${trend}</p>` : nothing}
     <div class="chart">
       <svg
         viewBox="0 0 ${frame.width} ${frame.height}"
@@ -432,6 +526,7 @@ function windChart(ctx: Ctx, day: Day, hours: Hour[], width: number): TemplateRe
           <path d="${wind}L${last.toFixed(1)},${y(0).toFixed(1)}L${first.toFixed(1)},${y(0).toFixed(1)}Z" fill="var(--sc-chart-fill)"></path>
           <path d=${smoothPath(hours.map((hour) => [x(at(hour)), y(hour.gust)]))} fill="none" stroke="var(--sc-chart-gust)" stroke-width="1.5"></path>
           <path d=${wind} fill="none" stroke="var(--sc-chart-wind)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></path>
+          ${observed}
           ${arrows}
           <text class="ax" x=${frame.left} y=${frame.top - 22} dx="-28">${t("unit.knots_short")}</text>
           <line class="xh" y1=${frame.top} y2=${frame.height - frame.bottom} opacity="0"></line>`}
@@ -711,6 +806,49 @@ function tideSource(ctx: Ctx): TemplateResult | string {
   }`;
 }
 
+// The models' names are their own, in every language.
+const MODEL_NAMES: Record<string, string> = {
+  ecmwf_ifs: "ECMWF IFS",
+  ncep_gfs_seamless: "GFS",
+  dwd_icon_seamless: "ICON",
+  gem_seamless: "GEM",
+};
+// A lean smaller than this (knots) is called even.
+const EVEN_BIAS = 0.5;
+
+/** How each model's day-ahead wind did against the spot's readings lately, best first. */
+function accuracyRow(ctx: Ctx): TemplateResult | typeof nothing {
+  const { t, fmt } = ctx;
+  const accuracy = ctx.forecast!.accuracy;
+  if (!accuracy) return nothing;
+  const knots = (value: number): string =>
+    t("unit.knots", { value: fmt.number(Math.abs(value), 1) });
+  const score = (name: string, item: AccuracyScore): TemplateResult =>
+    html`<div>
+      ${t("sources.accuracy_score", {
+        model: name,
+        error: knots(item.error),
+        lean:
+          Math.abs(item.bias) < EVEN_BIAS
+            ? t("sources.accuracy_even")
+            : t(item.bias > 0 ? "sources.accuracy_high" : "sources.accuracy_low", {
+                value: knots(item.bias),
+              }),
+      })}
+    </div>`;
+  const models = Object.entries(accuracy.models).sort(([, a], [, b]) => a.error - b.error);
+  return html`<dt>${t("sources.accuracy")}</dt>
+    <dd>
+      ${t("sources.accuracy_text", {
+        source: sourceText(t, accuracy.kind, accuracy.station),
+        days: fmt.number(accuracy.hours / 24, 0),
+      })}
+      ${score(t("sources.accuracy_median"), accuracy.median)}
+      ${models.map(([model, item]) => score(MODEL_NAMES[model] ?? model, item))}
+      <div class="small">${t("sources.accuracy_note")}</div>
+    </dd>`;
+}
+
 function sourcesCard(ctx: Ctx): TemplateResult {
   const { t, fmt } = ctx;
   const forecast = ctx.forecast!;
@@ -782,6 +920,7 @@ function sourcesCard(ctx: Ctx): TemplateResult {
       </dd>
       <dt>${t("sources.readings")}</dt>
       <dd>${readings.length ? readings : t("sources.no_readings")}</dd>
+      ${accuracyRow(ctx)}
       <dt>${t("sources.tide")}</dt>
       <dd>${tideSource(ctx)}</dd>
       ${

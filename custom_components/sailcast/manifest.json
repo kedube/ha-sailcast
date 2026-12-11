@@ -2,7 +2,8 @@
   "domain": "sailcast",
   "name": "SailCast",
   "after_dependencies": [
-    "ai_task"
+    "ai_task",
+    "recorder"
   ],
   "categories": [
     "weather_alerts"

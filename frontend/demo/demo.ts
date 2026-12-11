@@ -344,6 +344,22 @@ async function start(): Promise<void> {
         )[0];
         return nearest;
       }
+      case "settings/places":
+        // Made-up places near the demo's spots.
+        return [
+          {
+            name: String(message.query),
+            detail: "San Diego, California, United States",
+            latitude: 32.7113,
+            longitude: -117.23,
+          },
+          {
+            name: `${String(message.query)} Drive`,
+            detail: "San Diego, California, United States",
+            latitude: 32.7193,
+            longitude: -117.2207,
+          },
+        ];
       case "settings/save":
         return { profile: message.profile ?? "new" };
       case "settings/delete":
@@ -411,6 +427,34 @@ async function start(): Promise<void> {
   };
   document.documentElement.style.colorScheme = params.get("mode") === "night" ? "dark" : "light";
   document.body.style.background = params.get("mode") === "night" ? "#101315" : "#f4f6f8";
+  if (params.has("card")) {
+    // The dashboard card, in a stand-in for Home Assistant's card.
+    await import("../src/sailcast-card");
+    if (!customElements.get("ha-card")) {
+      customElements.define(
+        "ha-card",
+        class extends HTMLElement {
+          connectedCallback() {
+            Object.assign(this.style, {
+              display: "block",
+              background: "var(--card-background-color, var(--sc-card))",
+              borderRadius: "12px",
+              boxShadow: "0 1px 3px rgba(0, 0, 0, 0.15)",
+            });
+          }
+        },
+      );
+    }
+    const card = document.createElement("sailcast-card") as HTMLElement & {
+      setConfig(config: Record<string, string>): void;
+      hass: HomeAssistant;
+    };
+    card.setConfig({ type: "custom:sailcast-card" });
+    card.hass = hass;
+    Object.assign(card.style, { display: "block", width: "min(420px, 92vw)", margin: "24px" });
+    document.querySelector("sailcast-panel")?.replaceWith(card);
+    return;
+  }
   const panel = document.querySelector("sailcast-panel");
   if (panel) {
     panel.narrow = window.innerWidth < 870;

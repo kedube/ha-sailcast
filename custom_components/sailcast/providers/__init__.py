@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, time, timedelta, tzinfo
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 import json
 import math
 from typing import Any, Final
@@ -27,10 +27,17 @@ MAX_BYTES: Final = 16 * 1024 * 1024
 # How much of an error's body is read for its message.
 ERROR_BYTES: Final = 1024
 _CHUNK: Final = 65536
+# The fields whose past readings are kept, for the day chart, and how far back.
+HISTORY_FIELDS: Final = ("wind", "gust", "wind_direction")
+HISTORY: Final = timedelta(hours=12)
 
 
 class ProviderError(Exception):
     """A provider couldn't get or read its data."""
+
+
+class NotFoundError(ProviderError):
+    """A provider says it has nothing at that address (HTTP 404)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,10 +59,12 @@ class Readings:
 
     Fields arrive on their own schedules, so each keeps its own time. Wind is
     in knots and directions in degrees it comes from; everything else is in
-    SI units.
+    SI units. `history` holds the past readings of wind, gusts and direction,
+    oldest first, going back as far as HISTORY, where a source gives them.
     """
 
     fields: Mapping[str, Reading] = field(default_factory=dict)
+    history: Mapping[str, tuple[Reading, ...]] = field(default_factory=dict)
 
     def get(self, key: str) -> Reading | None:
         """Return a field's latest reading, if there is one."""
@@ -110,6 +119,44 @@ class Tides:
     notice: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class TextPeriod:
+    """One period of a forecaster's written marine forecast.
+
+    `name` and `text` are by language, such as {"en": "Tonight"}: the NWS
+    writes in English, ECCC in English and French. `dates` are the local
+    dates the period is about.
+    """
+
+    name: Mapping[str, str]
+    text: Mapping[str, str]
+    dates: tuple[date, ...]
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return the period as JSON-ready data."""
+        return {
+            "name": dict(self.name),
+            "text": dict(self.text),
+            "dates": [day.isoformat() for day in self.dates],
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class MarineText:
+    """A forecaster's written marine forecast for a zone or area.
+
+    `provider` is "nws" or "eccc", and `issued` when the forecast was written.
+    """
+
+    provider: str
+    issued: datetime
+    periods: tuple[TextPeriod, ...]
+
+    def on(self, day: date) -> list[TextPeriod]:
+        """Return the periods about a local date, in order."""
+        return [period for period in self.periods if day in period.dates]
+
+
 def turning_points(hourly: Sequence[tuple[datetime, float]]) -> tuple[TideEvent, ...]:
     """Return the highs and lows of hourly heights.
 
@@ -162,7 +209,8 @@ async def fetch_json(
         ):
             if response.status >= 400:
                 detail = await _error_detail(response)
-                raise ProviderError(f"{url} returned {response.status}: {detail}")
+                error = NotFoundError if response.status == 404 else ProviderError
+                raise error(f"{url} returned {response.status}: {detail}")
             text = await read_body(response, most, url)
     except (aiohttp.ClientError, TimeoutError, ValueError) as err:
         raise ProviderError(f"{url}: {str(err) or type(err).__name__}") from err

@@ -256,7 +256,7 @@
     "no_window": "Geen goed zeilvenster",
     "not_sailing": "Geen zeildag voor {sailor}",
     "who": "{sailor} met de {boat}:",
-    "confidence": "Betrouwbaarheid {confidence}: de drie modellen liggen doorgaans binnen {spread} kn van elkaar.",
+    "confidence": "Betrouwbaarheid {confidence}: de drie mondiale modellen liggen doorgaans binnen {spread} kn van elkaar.",
     "sizes": "Bootgroottes",
     "sizes_sub": "Op het niveau van {sailor} ({skill})",
     "your_boat": "Jouw boot",
@@ -265,7 +265,7 @@
     "size_changes": "{best} minstens twee uur achter elkaar; {worst} om {time} ({why}).",
     "wind": "Wind",
     "wind_label": "Wind en windstoten gedurende de dag",
-    "key_wind": "Wind (middelste van 3 modellen)",
+    "key_wind": "Wind (mediaan van 4 modellen)",
     "key_gusts": "Windstoten",
     "key_spread": "Spreiding tussen modellen",
     "key_window": "Beste venster",
@@ -289,7 +289,16 @@
     "current_slack": "Stroom {speed} kn (kentering)",
     "hours": "Uur voor uur",
     "hours_sub": "Uren met daglicht",
-    "hours_sub_lights": "Alle uren, met navigatieverlichting"
+    "hours_sub_lights": "Alle uren, met navigatieverlichting",
+    "written": "Zeeweerbericht",
+    "written_issued": "Uitgegeven {time}",
+    "written_by": {
+      "nws": "Geschreven door de National Weather Service voor het zeegebied van dit vaargebied, ongewijzigd zoals uitgegeven.",
+      "eccc": "Data Source: Environment and Climate Change Canada. Geschreven voor het zeegebied van dit vaargebied, ongewijzigd zoals uitgegeven."
+    },
+    "key_measured": "Gemeten: {source}",
+    "measured_wind": "Gemeten {wind} kn",
+    "measured_gust": "Gemeten {wind} kn, windstoten tot {gust} kn"
   },
   "ai": {
     "title": "AI-briefing",
@@ -326,7 +335,14 @@
     "view_budget": "Om binnen de gratis dagelijkse aanroepen bij Open-Meteo te blijven, toont de kaart tot morgen alleen wind in gebieden die SailCast al heeft.",
     "unavailable": "De windkaart kon niet worden geladen: {message}",
     "stale": "Dit is de wind zoals voorspeld op {time}; SailCast kon geen nieuwere verwachting ophalen.",
-    "credits": "Wind © Open-Meteo (CC BY 4.0), uit het beste model voor dit gebied, elk uur, met punten ongeveer elke 2 km van dichtbij en verder uit elkaar als je uitzoomt. Kaart © OpenStreetMap-bijdragers, betonning © OpenSeaMap. Niet voor navigatie."
+    "credits": "Wind © Open-Meteo (CC BY 4.0), uit het beste model voor dit gebied, elk uur, met punten ongeveer elke 2 km van dichtbij en verder uit elkaar als je uitzoomt. Kaart © OpenStreetMap-bijdragers, betonning © OpenSeaMap. Niet voor navigatie.",
+    "radar": "Regenradar",
+    "radar_time": "Radar om {time}",
+    "radar_failed": "De regenradar kon niet worden geladen.",
+    "radar_credit": {
+      "iem": "Radar: NWS NEXRAD via het Iowa Environmental Mesonet.",
+      "rainviewer": "Radar: weergegevens van RainViewer."
+    }
   },
   "table": {
     "direction": "Richting",
@@ -348,7 +364,7 @@
   "sources": {
     "title": "Waar deze cijfers vandaan komen",
     "wind": "Wind en weer",
-    "wind_text": "De modellen ECMWF IFS, GFS en ICON via Open-Meteo. SailCast gebruikt de middelste waarde; de spreiding tussen de modellen bepaalt de betrouwbaarheid.",
+    "wind_text": "De modellen ECMWF IFS, GFS en ICON via Open-Meteo, met het Canadese GEM voor de windsnelheid. SailCast gebruikt de middelste waarde; de spreiding tussen ECMWF IFS, GFS en ICON bepaalt de betrouwbaarheid.",
     "waves": "Golven",
     "waves_open": "De dichtstbijzijnde cel van het golfmodel van Open-Meteo. In een ingesloten baai kan die te hoog uitvallen.",
     "waves_sheltered": "Voor richtingen waartegen dit vaargebied beschut ligt, gebruikt SailCast de hoogste van twee waarden: de lokale schatting of de helft van de hoogte uit het model.",
@@ -386,7 +402,15 @@
       "nws_pin": "Waarschuwingen van de National Weather Service voor de plek van de speld",
       "eccc": "Data Source: Environment and Climate Change Canada, {zone}",
       "meteoalarm": "MeteoAlarm, voor de plek van de speld, van {services}"
-    }
+    },
+    "accuracy": "Hoe de modellen het deden",
+    "accuracy_text": "De windverwachting van de dag ervoor, vergeleken met de metingen ({source}) van de afgelopen {days} dagen. Gemiddelde afwijking:",
+    "accuracy_score": "{model}: {error}, {lean}",
+    "accuracy_median": "SailCast (de middelste waarde)",
+    "accuracy_high": "doorgaans {value} te hoog",
+    "accuracy_low": "doorgaans {value} te laag",
+    "accuracy_even": "geen neiging naar te hoog of te laag",
+    "accuracy_note": "Alleen ter informatie: beoordelingen en zeilvensters gebruiken nog steeds de middelste waarde. Eén keer per dag gecontroleerd."
   },
   "settings": {
     "admin_note": "Dit zijn dezelfde instellingen als onder Instellingen → Apparaten en diensten → SailCast, dus een wijziging op de ene plek zie je op beide plekken terug. Alleen beheerders kunnen ze wijzigen.",
@@ -510,6 +534,9 @@
     "size_hint": "{lengths}. Voorzichtig vanaf {caution} kn, gevaarlijk vanaf {dangerous} kn.",
     "length_feet": "Lengte (ft)",
     "length_meters": "Lengte (m)",
+    "draft_feet": "Diepgang (ft)",
+    "draft_meters": "Diepgang (m)",
+    "draft_hint": "Optioneel: hoe diep de boot onder water steekt. Met de minste diepte van een vaargebied krijgen uren waarin het getij te weinig water onder de boot laat ‘afgeraden’.",
     "lights": "Navigatieverlichting",
     "lights_hint": "Zet aan als de boot werkende navigatieverlichting heeft. Dan tellen ook de uren na het donker worden mee, binnen de tijden van de zeiler.",
     "limits": "Grenzen voor deze grootte, op elk niveau hetzelfde"
@@ -562,12 +589,24 @@
     "fetch_km": "Open water aan loefzijde (km)",
     "fetch_miles": "Open water aan loefzijde (mijl)",
     "fetch_hint": "Optioneel. SailCast meet het open water in elke richting op de kaart; vul hier alleen een afstand in om dat te vervangen.",
+    "depth_feet": "Minste diepte bij kaartnul (ft)",
+    "depth_meters": "Minste diepte bij kaartnul (m)",
+    "depth_hint": "Optioneel: de minste diepte op je weg naar buiten, bijvoorbeeld in de vaargeul of bij je ligplaats, zoals de kaart die geeft; negatief waar het droogvalt. Samen met de diepgang van een boot en het getij van het vaargebied krijgen uren met te weinig water ‘afgeraden’.",
     "shore_measuring": "Het open water rond de speld wordt gemeten…",
     "on_land": "Deze speld staat op het land. Zet de speld op het water waar je zeilt, zodat SailCast golven en strijklengte kan berekenen.",
     "shore_open": "Het open water reikt {distance} richting {direction}, en het vaargebied ligt open naar zee vanuit {open}.",
     "shore_closed": "Het open water reikt {distance} richting {direction}.",
     "notes": "Notities voor de AI",
-    "notes_hint": "Lokale kennis voor de AI, gebruikt in de briefing en als je Assist iets over zeilen vraagt, zoals wanneer de zeewind doorkomt of waar het ruig wordt. Het verandert nooit een beoordeling."
+    "notes_hint": "Lokale kennis voor de AI, gebruikt in de briefing en als je Assist iets over zeilen vraagt, zoals wanneer de zeewind doorkomt of waar het ruig wordt. Het verandert nooit een beoordeling.",
+    "find": "Zoek een plaats of voer coördinaten in",
+    "find_placeholder": "Plaats of coördinaten",
+    "find_button": "Zoeken",
+    "find_hint": "De naam van een plaats, of coördinaten in decimale graden (32.71, -117.23) of in graden en minuten (32°42.6′N 117°13.8′W).",
+    "find_searching": "Zoeken…",
+    "find_results": "Gevonden plaatsen",
+    "find_none": "Geen plaatsen met die naam gevonden. Probeer een plaats in de buurt, of voer coördinaten in.",
+    "find_failed": "De zoekdienst voor plaatsen is niet bereikbaar: {message}",
+    "find_credit": "Kies er een om de speld daarheen te verplaatsen. Plaatsen © OpenStreetMap-bijdragers, via Photon."
   },
   "error": {
     "load": "SailCast kon niet worden geladen: {message}",
@@ -577,6 +616,7 @@
     "name_taken": "Er is er al een met deze naam.",
     "radius_out_of_range": "Maak het gebied 2 tot 50 km (ongeveer 1 tot 30 mijl).",
     "length_out_of_range": "Vul een lengte in tussen 1 en 50 m (3 en 164 ft).",
+    "draft_out_of_range": "Vul een diepgang in tussen 0,1 en 10 m (0,3 en 33 ft).",
     "unknown_boat": "Kies minstens één boot.",
     "no_days": "Kies minstens één dag.",
     "end_before_start": "Het einde moet na het begin liggen.",
@@ -592,6 +632,7 @@
     "unknown_user": "Die Home Assistant-gebruiker bestaat niet meer.",
     "boat_in_use": "{sailor} zeilt alleen met deze boot. Geef {sailor} eerst een andere boot.",
     "fetch_out_of_range": "Kies voor het open water een afstand tussen 0,05 en 100 km (ongeveer 0,03 tot 60 mijl).",
+    "depth_out_of_range": "Vul een diepte in tussen −10 en 50 m (−33 en 164 ft).",
     "invalid_sensor": "Kies voor elke meting een sensor, of geen.",
     "notes_too_long": "Gebruik maximaal 500 tekens.",
     "invalid_source": "Kies een van de voorgestelde bronnen, of geen."
@@ -621,6 +662,9 @@
     "waves": "Golven {range}.",
     "against_flood": "Wind tegen de vloed rond {span}: reken op kortere, steilere golven.",
     "against_ebb": "Wind tegen de eb rond {span}: reken op kortere, steilere golven.",
+    "strong_flood": "Rond {span} staat er tot {current} kn vloedstroom, de helft of meer van je verwachte snelheid bij die wind. Daartegenin kom je misschien nauwelijks vooruit, dus plan je terugweg met de stroom mee.",
+    "strong_ebb": "Rond {span} staat er tot {current} kn ebstroom, de helft of meer van je verwachte snelheid bij die wind. Daartegenin kom je misschien nauwelijks vooruit, dus plan je terugweg met de stroom mee.",
+    "too_shallow": "Rond {span} te ondiep voor je diepgang van {draft}: het getij laat ongeveer {water} water staan op het ondiepste punt van het vaargebied.",
     "offshore": "De wind waait van het strand af. Sla je om, dan drijf je weg van de kust, dus blijf dicht onder de kant.",
     "water": "Water {temperature}.",
     "rain": "Waarschijnlijk regen ({chance}%).",
@@ -647,6 +691,7 @@
     "thunderstorms": "onweer verwacht",
     "thunderstorms_possible": "kans op onweer",
     "lightning": "bliksem op {distance} afstand",
+    "too_shallow": "te ondiep ({water} water bij {draft} diepgang)",
     "visibility_measured": "zicht {visibility} zeemijl, in de buurt gemeten"
   },
   "level": {
@@ -780,5 +825,26 @@
     "LAT": "laagst astronomisch getij",
     "MSL": "gemiddeld zeeniveau",
     "NAP": "NAP (Normaal Amsterdams Peil), dicht bij gemiddeld zeeniveau"
+  },
+  "trend": {
+    "building": "De wind neemt de komende {hours} uur {change} kn toe",
+    "easing": "De wind neemt de komende {hours} uur {change} kn af",
+    "steady": "De wind blijft de komende {hours} uur ongeveer even sterk",
+    "holding": "steeds uit {point}",
+    "veering": "ruimend van {from} naar {to}",
+    "backing": "krimpend van {from} naar {to}",
+    "line": "{wind}, {direction}.",
+    "line_wind": "{wind}."
+  },
+  "card": {
+    "loading": "Verwachting laden…",
+    "failed": "SailCast kon de verwachting niet laden: {message}",
+    "set_up": "Voeg in SailCast een vaargebied, een boot en een zeiler toe om hier de verwachting te zien.",
+    "next": "Volgend goed venster",
+    "when": "{day}, {span}",
+    "when_today": "Vandaag, {span}",
+    "default": "Laat leeg voor de laatste keuze in het SailCast-paneel.",
+    "all_day": "De hele dag: {why}.",
+    "changes": "{worst} om {time}: {why}."
   }
 }

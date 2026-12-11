@@ -312,3 +312,73 @@ def test_rain() -> None:
         "chance": 70.0,
         "visibility": 2500.0,
     }
+
+
+def test_strong_current_for_the_boat() -> None:
+    """Current half the boat's likely speed or more, by flood and ebb."""
+    # A 20 ft boat sails about half the wind's speed in light air: 3 kt in
+    # 6 kt of wind, so 1.5 kt of current is half of it.
+    run = hours([6, 6, 6, 6], current_direction=90.0)
+    currents = [1.2, 1.6, -1.8, -0.4]
+    run = [
+        Hour(**(vars_of(hour) | {"current": current}))
+        for hour, current in zip(run, currents, strict=True)
+    ]
+    length = 20 * 0.3048
+    advice = advise(SPOT, K, INT, DAY, run, length=length)
+    strong = [item for item in advice if item.key == "strong_current"]
+    assert [item.values["flow"] for item in strong] == ["flood", "ebb"]
+    assert strong[0].values["current"] == pytest.approx(1.6)
+    assert strong[1].values["start"] == (START + timedelta(hours=2)).isoformat()
+    assert strong[1].hot
+    # Without the boat's length, nothing is said.
+    assert "strong_current" not in keys(advise(SPOT, K, INT, DAY, run))
+
+
+def test_strong_current_in_more_wind() -> None:
+    """In a breeze the boat is faster, up to its hull speed."""
+    length = 20 * 0.3048  # hull speed about 5.5 kt
+    run = [
+        Hour(**(vars_of(hour) | {"current": 2.6, "current_direction": 90.0}))
+        for hour in hours([14, 14])
+    ]
+    assert "strong_current" not in keys(advise(SPOT, K, INT, DAY, run, length=length))
+    faster = [Hour(**(vars_of(hour) | {"current": 2.9})) for hour in run]
+    assert "strong_current" in keys(advise(SPOT, K, INT, DAY, faster, length=length))
+    # Near calm, a knot is enough.
+    calm = [Hour(**(vars_of(hour) | {"current": 1.0})) for hour in hours([1, 1])]
+    assert "strong_current" in keys(advise(SPOT, K, INT, DAY, calm, length=length))
+
+
+def test_too_shallow() -> None:
+    """Hours the tide leaves too little water for the draft, with the least water."""
+    tides = [1.5, 1.0, 0.6, 0.9, 1.6]
+    run = [
+        Hour(**(vars_of(hour) | {"tide_height": tide}))
+        for hour, tide in zip(hours([8] * 5), tides, strict=True)
+    ]
+    depth = 0.8
+    advice = advise(
+        SPOT,
+        C,
+        INT,
+        DAY,
+        run,
+        draft=1.6,
+        water=lambda hour: (
+            None if hour.tide_height is None else depth + hour.tide_height
+        ),
+    )
+    # 1.6 m draft and a 0.3 m margin need 1.9 m: 1.8 m and less is too shallow.
+    shallow = by_key(advice, "too_shallow")
+    assert shallow.values["start"] == (START + timedelta(hours=1)).isoformat()
+    assert shallow.values["end"] == (START + timedelta(hours=4)).isoformat()
+    assert shallow.values["water"] == pytest.approx(1.4)
+    assert shallow.values["draft"] == 1.6
+    assert shallow.hot
+    assert keys(advice).index("too_shallow") < keys(advice).index("wind")
+    # Without a draft, or the water, nothing is said.
+    assert "too_shallow" not in keys(advise(SPOT, C, INT, DAY, run, draft=1.6))
+    assert "too_shallow" not in keys(
+        advise(SPOT, C, INT, DAY, run, water=lambda hour: 0.0)
+    )

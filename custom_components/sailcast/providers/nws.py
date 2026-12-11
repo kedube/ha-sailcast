@@ -1,4 +1,4 @@
-"""The US National Weather Service: marine warnings and marine zones.
+"""The US National Weather Service: marine warnings, zones and written forecasts.
 
 Alerts are fetched by marine zone, one request for every zone. A point query
 only matches zones that contain the point, so a pin near the shore can miss
@@ -6,14 +6,18 @@ its zone. Then the nearest of the forecast office's coastal zones is used,
 measured from each one's outline.
 Lakes without a marine zone get the alerts for the pin itself, such as a
 Lake Wind Advisory, which also catches storm warnings drawn around it.
+
+A coastal marine zone also has the forecaster's written forecast, in periods
+such as "Tonight" and "Fri Night". Open-water zones have none.
 """
 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Collection
+from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
-from datetime import UTC, tzinfo
+from datetime import UTC, date, datetime, timedelta, tzinfo
+import re
 from typing import Any, Final
 from urllib.parse import quote
 
@@ -21,13 +25,40 @@ import aiohttp
 
 from ..geo import distance_to_area_km
 from ..timeline import Alert
-from . import ProviderError, end_of_next_day, fetch_json, parse_time
+from . import (
+    MarineText,
+    NotFoundError,
+    ProviderError,
+    TextPeriod,
+    end_of_next_day,
+    fetch_json,
+    parse_time,
+)
 
 API: Final = "https://api.weather.gov"
 HEADERS: Final = {"Accept": "application/geo+json"}
 # NWS's list of zones says nothing of where they are, so every one of the
 # office's zones is measured. Outlines are large, so a few at a time.
 ZONES_AT_ONCE: Final = 4
+# The words a period's name can say its day with.
+WEEKDAY_WORDS: Final = {
+    word: number
+    for number, words in enumerate(
+        (
+            ("mon", "monday"),
+            ("tue", "tues", "tuesday"),
+            ("wed", "wednesday"),
+            ("thu", "thur", "thurs", "thursday"),
+            ("fri", "friday"),
+            ("sat", "saturday"),
+            ("sun", "sunday"),
+        )
+    )
+    for word in words
+}
+# Periods named for the day the forecast was written.
+TODAY_WORDS: Final = ("today", "tonight", "this ", "overnight", "rest of")
+NIGHT_WORDS: Final = ("night", "evening", "overnight")
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,3 +220,73 @@ def _zones(payload: Any) -> list[dict[str, Any]]:
     ):
         raise ProviderError("Unexpected NWS zones")
     return zones
+
+
+async def async_get_zone_forecast(
+    session: aiohttp.ClientSession, zone: str
+) -> MarineText | None:
+    """Return a marine zone's written forecast, or None if the zone has none."""
+    try:
+        payload = await fetch_json(
+            session,
+            f"{API}/zones/forecast/{quote(zone, safe='')}/forecast",
+            headers=HEADERS,
+        )
+    except NotFoundError:
+        return None
+    return parse_zone_forecast(payload)
+
+
+def parse_zone_forecast(payload: Any) -> MarineText | None:
+    """Read a zone's written forecast, with the local date of each period.
+
+    Periods are named for the day they're about, such as "Fri Night", for
+    the day it was written, such as "Tonight", or for a holiday, which comes
+    the day after the night before it.
+    """
+    try:
+        props = payload["properties"]
+        issued = datetime.fromisoformat(props["updated"])
+        periods = [
+            (
+                str(period["name"]).strip(),
+                " ".join(str(period["detailedForecast"]).split()),
+            )
+            for period in props.get("periods") or ()
+        ]
+    except (KeyError, TypeError, ValueError) as err:
+        raise ProviderError(f"Unexpected NWS zone forecast: {err}") from err
+    if not periods:
+        return None
+    return MarineText(
+        provider="nws",
+        issued=issued.astimezone(UTC),
+        periods=tuple(
+            TextPeriod({"en": name}, {"en": text}, (day,))
+            for (name, text), day in zip(
+                periods,
+                _period_dates([name for name, _ in periods], issued.date()),
+                strict=True,
+            )
+        ),
+    )
+
+
+def _period_dates(names: Sequence[str], issued: date) -> Iterator[date]:
+    """Yield the local date each period is about, in order."""
+    day = issued
+    after_night = False
+    for name in names:
+        low = name.lower()
+        words = re.findall(r"[a-z]+", low)
+        weekday = next(
+            (WEEKDAY_WORDS[word] for word in words if word in WEEKDAY_WORDS), None
+        )
+        if weekday is not None:
+            day += timedelta(days=(weekday - day.weekday()) % 7)
+        elif any(word in low for word in TODAY_WORDS):
+            day = issued
+        elif after_night:
+            day += timedelta(days=1)
+        after_night = any(word in low for word in NIGHT_WORDS)
+        yield day

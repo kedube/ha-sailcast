@@ -256,7 +256,7 @@
     "no_window": "Inget bra fönster",
     "not_sailing": "Inte en av seglingsdagarna för {sailor}",
     "who": "{sailor} med {boat}:",
-    "confidence": "Tillförlitlighet: {confidence}. De tre modellerna brukar stämma överens inom {spread} knop.",
+    "confidence": "Tillförlitlighet: {confidence}. De tre globala modellerna brukar stämma överens inom {spread} knop.",
     "sizes": "Båtstorlekar",
     "sizes_sub": "På färdighetsnivån hos {sailor} ({skill})",
     "your_boat": "Din båt",
@@ -265,7 +265,7 @@
     "size_changes": "{best} i minst två timmar i rad; {worst} kl. {time} ({why}).",
     "wind": "Vind",
     "wind_label": "Vind och byar under dagen",
-    "key_wind": "Vind (mittvärdet av 3 modeller)",
+    "key_wind": "Vind (median av 4 modeller)",
     "key_gusts": "Byar",
     "key_spread": "Modellspridning",
     "key_window": "Bästa fönster",
@@ -289,7 +289,16 @@
     "current_slack": "Ström {speed} knop (stillvatten)",
     "hours": "Timme för timme",
     "hours_sub": "Timmar i dagsljus",
-    "hours_sub_lights": "Alla timmar, med lanternor"
+    "hours_sub_lights": "Alla timmar, med lanternor",
+    "written": "Sjöväderprognos",
+    "written_issued": "Utfärdad {time}",
+    "written_by": {
+      "nws": "Skriven av National Weather Service för platsens havsområde, oförändrad som den utfärdades.",
+      "eccc": "Data Source: Environment and Climate Change Canada. Skriven för platsens havsområde, oförändrad som den utfärdades."
+    },
+    "key_measured": "Uppmätt: {source}",
+    "measured_wind": "Uppmätt {wind} knop",
+    "measured_gust": "Uppmätt {wind} knop, byar upp till {gust} knop"
   },
   "ai": {
     "title": "AI-genomgång",
@@ -326,7 +335,14 @@
     "view_budget": "För att hålla sig inom de kostnadsfria dagliga anropen till Open-Meteo visar kartan till i morgon bara vind i områden som SailCast redan har.",
     "unavailable": "Vindkartan kunde inte laddas: {message}",
     "stale": "Det här är vinden enligt prognosen från {time}; SailCast kunde inte hämta en nyare.",
-    "credits": "Vind © Open-Meteo (CC BY 4.0), från den bästa modellen för området, timme för timme, med punkter cirka 2 km isär på nära håll och glesare när du zoomar ut. Karta © OpenStreetMap-bidragsgivare, sjömärken © OpenSeaMap. Inte för navigering."
+    "credits": "Vind © Open-Meteo (CC BY 4.0), från den bästa modellen för området, timme för timme, med punkter cirka 2 km isär på nära håll och glesare när du zoomar ut. Karta © OpenStreetMap-bidragsgivare, sjömärken © OpenSeaMap. Inte för navigering.",
+    "radar": "Regnradar",
+    "radar_time": "Radar kl. {time}",
+    "radar_failed": "Regnradarn kunde inte laddas.",
+    "radar_credit": {
+      "iem": "Radar: NWS NEXRAD via Iowa Environmental Mesonet.",
+      "rainviewer": "Radar: väderdata från RainViewer."
+    }
   },
   "table": {
     "direction": "Riktning",
@@ -348,7 +364,7 @@
   "sources": {
     "title": "Var siffrorna kommer ifrån",
     "wind": "Vind och väder",
-    "wind_text": "Modellerna ECMWF IFS, GFS och ICON via Open-Meteo. SailCast använder mittvärdet; spridningen mellan modellerna avgör tillförlitligheten.",
+    "wind_text": "Modellerna ECMWF IFS, GFS och ICON via Open-Meteo, med kanadensiska GEM för vindhastigheten. SailCast använder mittvärdet; spridningen mellan ECMWF IFS, GFS och ICON avgör tillförlitligheten.",
     "waves": "Vågor",
     "waves_open": "Närmaste ruta i havsmodellen från Open-Meteo. Inne i en sluten vik kan den visa för högt.",
     "waves_sheltered": "Från riktningar där platsen ligger skyddad använder SailCast det större av den lokala uppskattningen och halva höjden i modellen.",
@@ -386,7 +402,15 @@
       "nws_pin": "Varningar från National Weather Service för markeringen",
       "eccc": "Data Source: Environment and Climate Change Canada, {zone}",
       "meteoalarm": "MeteoAlarm, för markeringen, från {services}"
-    }
+    },
+    "accuracy": "Hur väl modellerna träffade",
+    "accuracy_text": "Vindprognosen från dagen innan, jämförd med mätvärdena ({source}) under de senaste {days} dagarna. Genomsnittlig avvikelse:",
+    "accuracy_score": "{model}: {error}, {lean}",
+    "accuracy_median": "SailCast (mittvärdet)",
+    "accuracy_high": "brukar ligga {value} för högt",
+    "accuracy_low": "brukar ligga {value} för lågt",
+    "accuracy_even": "ingen tendens åt något håll",
+    "accuracy_note": "Bara som information: bedömningar och fönster använder fortfarande mittvärdet. Kontrolleras en gång per dag."
   },
   "settings": {
     "admin_note": "Det här är samma inställningar som under Inställningar → Enheter och tjänster → SailCast, så en ändring på ena stället syns på båda. Bara administratörer kan ändra dem.",
@@ -510,6 +534,9 @@
     "size_hint": "{lengths}. Försiktighet från {caution} knop, farligt från {dangerous} knop.",
     "length_feet": "Längd (fot)",
     "length_meters": "Längd (m)",
+    "draft_feet": "Djupgående (fot)",
+    "draft_meters": "Djupgående (m)",
+    "draft_hint": "Valfritt: hur djupt båten går under vattnet. Tillsammans med platsens minsta djup bedöms timmar då tidvattnet lämnar för lite vatten under båten som ”avråds”.",
     "lights": "Lanternor",
     "lights_hint": "Slå på om båten har fungerande lanternor. Då räknas även timmarna efter mörkrets inbrott, inom seglarens tider.",
     "limits": "Gränser för den här storleken, samma på alla färdighetsnivåer"
@@ -562,12 +589,24 @@
     "fetch_km": "Öppet vatten i lovart (km)",
     "fetch_miles": "Öppet vatten i lovart (mi)",
     "fetch_hint": "Valfritt. SailCast mäter det öppna vattnet åt varje håll utifrån kartan; ange ett avstånd här bara om du vill ersätta mätningen.",
+    "depth_feet": "Minsta djup vid sjökortets nollnivå (fot)",
+    "depth_meters": "Minsta djup vid sjökortets nollnivå (m)",
+    "depth_hint": "Valfritt: det minsta djupet på din väg ut, till exempel i farleden eller vid din förtöjningsplats, som sjökortet anger det, negativt där det torrfaller. Tillsammans med en båts djupgående och platsens tidvatten bedöms timmar med för lite vatten som ”avråds”.",
     "shore_measuring": "Mäter det öppna vattnet runt markeringen…",
     "on_land": "Markeringen ligger på land. Placera den på vattnet där du seglar, så att SailCast kan beräkna vågor och stryklängd.",
     "shore_open": "Öppet vatten sträcker sig {distance} åt {direction}, och platsen ligger öppen mot havet åt {open}.",
     "shore_closed": "Öppet vatten sträcker sig {distance} åt {direction}.",
     "notes": "Anteckningar för AI:n",
-    "notes_hint": "Lokalkännedom för AI:n, som används i genomgången och när du frågar Assist om segling, till exempel när sjöbrisen kommer in eller var det blir krabb sjö. Den ändrar aldrig en bedömning."
+    "notes_hint": "Lokalkännedom för AI:n, som används i genomgången och när du frågar Assist om segling, till exempel när sjöbrisen kommer in eller var det blir krabb sjö. Den ändrar aldrig en bedömning.",
+    "find": "Sök efter ett ortnamn eller ange koordinater",
+    "find_placeholder": "Ortnamn eller koordinater",
+    "find_button": "Sök",
+    "find_hint": "Ett ortnamn, eller koordinater i decimalgrader (32.71, -117.23) eller grader och minuter (32°42.6′N 117°13.8′W).",
+    "find_searching": "Söker…",
+    "find_results": "Sökträffar",
+    "find_none": "Inget hittades med det namnet. Prova en ort i närheten, eller ange koordinater.",
+    "find_failed": "Det gick inte att nå sökningen: {message}",
+    "find_credit": "Välj en träff för att flytta markeringen dit. Platsdata © OpenStreetMap-bidragsgivare, via Photon."
   },
   "error": {
     "load": "SailCast kunde inte laddas: {message}",
@@ -577,6 +616,7 @@
     "name_taken": "Det namnet används redan.",
     "radius_out_of_range": "Området måste vara 2–50 km (cirka 1–30 engelska mil).",
     "length_out_of_range": "Ange en längd mellan 1 och 50 m (3 och 164 fot).",
+    "draft_out_of_range": "Ange ett djupgående mellan 0,1 och 10 m (0,3 och 33 fot).",
     "unknown_boat": "Välj minst en båt.",
     "no_days": "Välj minst en dag.",
     "end_before_start": "Sluttiden måste vara efter starttiden.",
@@ -592,6 +632,7 @@
     "unknown_user": "Den Home Assistant-användaren finns inte längre.",
     "boat_in_use": "{sailor} seglar bara den här båten. Ge seglaren en annan båt först.",
     "fetch_out_of_range": "Det öppna vattnet måste vara mellan 0,05 och 100 km (cirka 0,03–60 engelska mil).",
+    "depth_out_of_range": "Ange ett djup mellan −10 och 50 m (−33 och 164 fot).",
     "invalid_sensor": "Välj en sensor för varje mätvärde, eller ingen.",
     "notes_too_long": "Använd högst 500 tecken.",
     "invalid_source": "Välj en av de föreslagna källorna, eller ingen."
@@ -621,6 +662,9 @@
     "waves": "Vågor {range}.",
     "against_flood": "Vind mot flodströmmen runt {span}: räkna med brantare och krabbare sjö.",
     "against_ebb": "Vind mot ebbströmmen runt {span}: räkna med brantare och krabbare sjö.",
+    "strong_flood": "Flodströmmen når upp till {current} knop runt {span}, minst hälften av din troliga fart i den vinden. Mot strömmen kommer du kanske knappt framåt, så planera att komma tillbaka med den.",
+    "strong_ebb": "Ebbströmmen når upp till {current} knop runt {span}, minst hälften av din troliga fart i den vinden. Mot strömmen kommer du kanske knappt framåt, så planera att komma tillbaka med den.",
+    "too_shallow": "För grunt för ditt djupgående på {draft} runt {span}: tidvattnet lämnar ungefär {water} vatten på platsens grundaste ställe.",
     "offshore": "Vinden blåser ut från stranden. Om du kantrar driver du bort från land, så håll dig nära stranden.",
     "water": "Vatten {temperature}.",
     "rain": "Regn troligt ({chance} %).",
@@ -647,6 +691,7 @@
     "thunderstorms": "åska väntas",
     "thunderstorms_possible": "risk för åska",
     "lightning": "blixtnedslag på {distance} avstånd",
+    "too_shallow": "för grunt ({water} vatten vid {draft} djupgående)",
     "visibility_measured": "sikt {visibility} NM, uppmätt i närheten"
   },
   "level": {
@@ -780,5 +825,26 @@
     "LAT": "lägsta astronomiska tidvatten",
     "MSL": "medelvattenstånd",
     "NAP": "NAP, nära medelvattenståndet"
+  },
+  "trend": {
+    "building": "Vinden ökar med {change} knop de närmaste {hours} timmarna",
+    "easing": "Vinden minskar med {change} knop de närmaste {hours} timmarna",
+    "steady": "Vinden är ungefär oförändrad de närmaste {hours} timmarna",
+    "holding": "fortsatt från {point}",
+    "veering": "vrider medsols från {from} till {to}",
+    "backing": "vrider motsols från {from} till {to}",
+    "line": "{wind}, {direction}.",
+    "line_wind": "{wind}."
+  },
+  "card": {
+    "loading": "Laddar prognosen…",
+    "failed": "SailCast kunde inte ladda prognosen: {message}",
+    "set_up": "Lägg till en plats, en båt och en seglare i SailCast för att se prognosen här.",
+    "next": "Nästa bra fönster",
+    "when": "{day}, {span}",
+    "when_today": "I dag, {span}",
+    "default": "Lämna tomt för det senaste valet i SailCast-panelen.",
+    "all_day": "Hela dagen: {why}.",
+    "changes": "{worst} kl. {time}: {why}."
   }
 }

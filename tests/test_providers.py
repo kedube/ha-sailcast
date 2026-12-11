@@ -30,14 +30,19 @@ BEGIN = date(2026, 11, 2)
 
 
 def test_forecast() -> None:
-    """Each place gets every variable from each of the three models."""
+    """Each place gets every variable from the three global models, and wind from GEM.
+
+    The recording was made before GEM joined, so its wind is missing.
+    """
     forecasts = open_meteo.parse_forecast(fixture("open_meteo_forecast"), 3)
     assert len(forecasts) == 3
     harbor = forecasts[0]
     assert len(harbor.times) == 192
     assert harbor.times[0] == datetime(2026, 11, 1, tzinfo=UTC)
-    assert len(harbor.at("wind_speed_10m", 50)) == 3
-    assert all(value is not None for value in harbor.at("wind_speed_10m", 50))
+    assert len(harbor.at("wind_speed_10m", 50)) == 4
+    assert all(value is not None for value in harbor.at("wind_speed_10m", 50)[:3])
+    assert harbor.at("wind_speed_10m", 50)[3] is None
+    assert len(harbor.at("wind_gusts_10m", 50)) == 3
     # ICON has no visibility here.
     assert set(harbor.values["visibility"][2]) == {None}
 
@@ -57,8 +62,8 @@ def test_marine() -> None:
 
 def test_open_meteo_calls() -> None:
     """Calls are counted the way Open-Meteo counts them."""
-    # 8 variables from 3 models over 9 days: 2.4 calls a place.
-    assert open_meteo.forecast_calls(3) == pytest.approx(7.2)
+    # 8 variables from 4 models over 9 days: 3.2 calls a place.
+    assert open_meteo.forecast_calls(3) == pytest.approx(9.6)
     assert open_meteo.marine_calls(2) == 2
 
 
@@ -360,7 +365,7 @@ def test_forecast_covers_the_last_local_day() -> None:
         end = datetime.combine(seventh + timedelta(days=1), time(), zone)
         assert last_hour >= end - timedelta(hours=1), name
     # The cost doesn't change: still under two weeks.
-    assert open_meteo.forecast_calls(3) == pytest.approx(7.2)
+    assert open_meteo.forecast_calls(3) == pytest.approx(9.6)
     assert open_meteo.wind_calls(1) == 1
 
 
@@ -563,3 +568,74 @@ async def test_buoy_marine_has_the_wave_period(
         for place in marine
     )
     assert open_meteo.buoy_calls(2) == 2
+
+
+def test_zone_forecast() -> None:
+    """A marine zone's written forecast, each period on the day it's about."""
+    text = nws.parse_zone_forecast(fixture("nws_zone_forecast_PZZ740"))
+    assert text is not None
+    assert text.provider == "nws"
+    assert text.issued == datetime(2026, 11, 2, 21, 30, tzinfo=UTC)
+    assert [period.name["en"] for period in text.on(date(2026, 11, 2))] == [
+        "This Afternoon",
+        "Tonight",
+    ]
+    tuesday = text.on(date(2026, 11, 3))
+    assert [period.name["en"] for period in tuesday] == ["Tue", "Tue Night"]
+    assert tuesday[0].text["en"].startswith("Wind ")
+    # Spaces are tidied, and the forecast is in English only.
+    assert "  " not in tuesday[0].text["en"]
+    assert set(tuesday[0].text) == {"en"}
+    assert [period.name["en"] for period in text.on(date(2026, 11, 7))] == ["Sat"]
+    assert tuesday[0].as_dict() == {
+        "name": {"en": "Tue"},
+        "text": {"en": tuesday[0].text["en"]},
+        "dates": ["2026-11-03"],
+    }
+
+
+@pytest.mark.parametrize(
+    ("names", "days"),
+    [
+        # A holiday's name has no weekday: it's the day after the night before.
+        (
+            ["Tonight", "Wed", "Wed Night", "Thanksgiving Day", "Thu Night", "Fri"],
+            [24, 25, 25, 26, 26, 27],
+        ),
+        (["Rest Of Today", "Overnight", "Wednesday"], [24, 24, 25]),
+        # A forecast written late in the week runs into the next.
+        (["Sun", "Sun Night", "Mon"], [29, 29, 30]),
+    ],
+)
+def test_zone_forecast_days(names: list[str], days: list[int]) -> None:
+    """Each period's date comes from its name, or follows the one before."""
+    payload = {
+        "properties": {
+            "updated": "2026-11-24T03:00:00-08:00",
+            "periods": [
+                {"name": name, "detailedForecast": "Wind light."} for name in names
+            ],
+        }
+    }
+    text = nws.parse_zone_forecast(payload)
+    assert text is not None
+    assert [period.dates[0].day for period in text.periods] == days
+
+
+async def test_zone_without_a_written_forecast(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """An open lake zone has no written forecast of its own, which isn't an error."""
+    aioclient_mock.get(f"{nws.API}/zones/forecast/LMZ779/forecast", status=404)
+    session = async_get_clientsession(hass)
+    assert await nws.async_get_zone_forecast(session, "LMZ779") is None
+    assert (
+        nws.parse_zone_forecast(
+            {"properties": {"updated": "2026-11-24T03:00:00-08:00"}}
+        )
+        is None
+    )
+    with pytest.raises(ProviderError):
+        nws.parse_zone_forecast({"properties": {"periods": []}})
+    with pytest.raises(ProviderError):
+        nws.parse_zone_forecast([])

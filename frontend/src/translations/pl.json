@@ -256,7 +256,7 @@
     "no_window": "Brak dobrego okna",
     "not_sailing": "{sailor} nie żegluje w ten dzień tygodnia",
     "who": "{sailor} na łodzi {boat}:",
-    "confidence": "Pewność {confidence}: trzy modele zwykle różnią się najwyżej o {spread} kn.",
+    "confidence": "Pewność {confidence}: trzy modele globalne zwykle różnią się najwyżej o {spread} kn.",
     "sizes": "Wielkości łodzi",
     "sizes_sub": "Przy poziomie umiejętności, jaki ma {sailor} ({skill})",
     "your_boat": "Twoja łódź",
@@ -265,7 +265,7 @@
     "size_changes": "{best} przez co najmniej dwie godziny z rzędu; {worst} o {time} ({why}).",
     "wind": "Wiatr",
     "wind_label": "Wiatr i porywy w ciągu dnia",
-    "key_wind": "Wiatr (wartość środkowa z 3 modeli)",
+    "key_wind": "Wiatr (mediana z 4 modeli)",
     "key_gusts": "Porywy",
     "key_spread": "Rozrzut modeli",
     "key_window": "Najlepsze okno",
@@ -289,7 +289,16 @@
     "current_slack": "Prąd {speed} kn (zastój)",
     "hours": "Godzina po godzinie",
     "hours_sub": "Godziny dzienne",
-    "hours_sub_lights": "Wszystkie godziny, ze światłami nawigacyjnymi"
+    "hours_sub_lights": "Wszystkie godziny, ze światłami nawigacyjnymi",
+    "written": "Prognoza morska",
+    "written_issued": "Wydano {time}",
+    "written_by": {
+      "nws": "Tekst napisany przez National Weather Service dla akwenu prognozy morskiej, w którym leży ten akwen, w oryginalnym brzmieniu.",
+      "eccc": "Data Source: Environment and Climate Change Canada. Tekst dla akwenu prognozy morskiej, w którym leży ten akwen, w oryginalnym brzmieniu."
+    },
+    "key_measured": "Pomiar: {source}",
+    "measured_wind": "Zmierzono {wind} kn",
+    "measured_gust": "Zmierzono {wind} kn, w porywach do {gust} kn"
   },
   "ai": {
     "title": "Odprawa AI",
@@ -326,7 +335,14 @@
     "view_budget": "Aby nie przekroczyć dziennego limitu darmowych zapytań do Open-Meteo, do jutra wiatr widać tylko w obszarach, które SailCast już ma.",
     "unavailable": "Nie udało się załadować mapy wiatru: {message}",
     "stale": "To wiatr według prognozy z {time}; nie udało się pobrać nowszej.",
-    "credits": "Wiatr © Open-Meteo (CC BY 4.0), z najlepszego modelu dla tego obszaru, co godzinę, z punktami co ok. 2 km w zbliżeniu i rzadszymi po oddaleniu mapy. Mapa © autorzy OpenStreetMap, znaki nawigacyjne © OpenSeaMap. Nie do nawigacji."
+    "credits": "Wiatr © Open-Meteo (CC BY 4.0), z najlepszego modelu dla tego obszaru, co godzinę, z punktami co ok. 2 km w zbliżeniu i rzadszymi po oddaleniu mapy. Mapa © autorzy OpenStreetMap, znaki nawigacyjne © OpenSeaMap. Nie do nawigacji.",
+    "radar": "Radar opadów",
+    "radar_time": "Radar z {time}",
+    "radar_failed": "Nie udało się załadować radaru opadów.",
+    "radar_credit": {
+      "iem": "Radar: NWS NEXRAD za pośrednictwem Iowa Environmental Mesonet.",
+      "rainviewer": "Radar: dane pogodowe od RainViewer."
+    }
   },
   "table": {
     "direction": "Kierunek",
@@ -348,7 +364,7 @@
   "sources": {
     "title": "Skąd pochodzą te dane",
     "wind": "Wiatr i pogoda",
-    "wind_text": "Modele ECMWF IFS, GFS i ICON za pośrednictwem Open-Meteo. SailCast używa wartości środkowej; rozrzut między modelami wyznacza pewność.",
+    "wind_text": "Modele ECMWF IFS, GFS i ICON za pośrednictwem Open-Meteo, a do prędkości wiatru także kanadyjski GEM. SailCast używa wartości środkowej; rozrzut między ECMWF IFS, GFS i ICON wyznacza pewność.",
     "waves": "Fale",
     "waves_open": "Najbliższa komórka morskiego modelu Open-Meteo. W zamkniętej zatoce może zawyżać fale.",
     "waves_sheltered": "Dla kierunków, od których akwen jest osłonięty, SailCast przyjmuje większą z dwóch wartości: lokalne oszacowanie albo połowę wysokości z modelu.",
@@ -386,7 +402,15 @@
       "nws_pin": "Alerty National Weather Service dla pinezki",
       "eccc": "Data Source: Environment and Climate Change Canada, {zone}",
       "meteoalarm": "MeteoAlarm, dla pinezki, dane od: {services}"
-    }
+    },
+    "accuracy": "Jak sprawdziły się modele",
+    "accuracy_text": "Prognoza wiatru na dzień naprzód w porównaniu z pomiarami ({source}) z ostatnich {days} dni. Średni błąd:",
+    "accuracy_score": "{model}: {error}, {lean}",
+    "accuracy_median": "SailCast (wartość środkowa)",
+    "accuracy_high": "zawyża o {value}",
+    "accuracy_low": "zaniża o {value}",
+    "accuracy_even": "ani nie zawyża, ani nie zaniża",
+    "accuracy_note": "Tylko do wglądu: oceny i okna nadal opierają się na wartości środkowej. Sprawdzane raz dziennie."
   },
   "settings": {
     "admin_note": "To te same ustawienia, które znajdziesz w sekcji Ustawienia → Urządzenia oraz usługi → SailCast, więc zmiana w jednym miejscu jest widoczna w obu. Mogą je zmieniać tylko administratorzy.",
@@ -510,6 +534,9 @@
     "size_hint": "{lengths}. „Uwaga” od {caution} kn, „niebezpieczne” od {dangerous} kn.",
     "length_feet": "Długość (ft)",
     "length_meters": "Długość (m)",
+    "draft_feet": "Zanurzenie (ft)",
+    "draft_meters": "Zanurzenie (m)",
+    "draft_hint": "Opcjonalnie: jak głęboko łódź sięga pod wodę. Jeśli akwen ma podaną najmniejszą głębokość, godziny, w których przy danym stanie pływu jest pod łodzią za mało wody, otrzymują ocenę „niezalecane”.",
     "lights": "Światła nawigacyjne",
     "lights_hint": "Włącz, jeśli łódź ma sprawne światła nawigacyjne. Wtedy liczą się też godziny po zmroku, w godzinach żeglarza.",
     "limits": "Limity dla tej wielkości, takie same na każdym poziomie umiejętności"
@@ -562,12 +589,24 @@
     "fetch_km": "Otwarta woda na nawietrznej (km)",
     "fetch_miles": "Otwarta woda na nawietrznej (mi)",
     "fetch_hint": "Opcjonalnie. SailCast mierzy na mapie otwartą wodę w każdym kierunku; wpisz tu jedną odległość tylko wtedy, gdy chcesz zastąpić ten pomiar.",
+    "depth_feet": "Najmniejsza głębokość względem poziomu odniesienia mapy (ft)",
+    "depth_meters": "Najmniejsza głębokość względem poziomu odniesienia mapy (m)",
+    "depth_hint": "Opcjonalnie: najmniejsza głębokość na trasie, którą wypływasz, na przykład w torze wodnym lub w miejscu postoju, taka, jaką podaje mapa; ujemna tam, gdzie dno odsłania się przy niskiej wodzie. Godziny, w których przy zanurzeniu łodzi i pływach na akwenie jest za mało wody, otrzymują ocenę „niezalecane”.",
     "shore_measuring": "Mierzenie otwartej wody wokół pinezki…",
     "on_land": "Ta pinezka jest na lądzie. Umieść ją na wodzie tam, gdzie żeglujesz, żeby SailCast mógł obliczyć fale i rozbieg fali.",
     "shore_open": "Otwarta woda sięga {distance} w kierunku {direction}, a akwen jest otwarty na morze od strony {open}.",
     "shore_closed": "Otwarta woda sięga {distance} w kierunku {direction}.",
     "notes": "Notatki dla AI",
-    "notes_hint": "Lokalna wiedza dla AI, wykorzystywana w odprawie i gdy pytasz Assist o żeglowanie, na przykład kiedy zaczyna wiać bryza morska albo gdzie robi się krótka, stroma fala. Nigdy nie zmienia oceny."
+    "notes_hint": "Lokalna wiedza dla AI, wykorzystywana w odprawie i gdy pytasz Assist o żeglowanie, na przykład kiedy zaczyna wiać bryza morska albo gdzie robi się krótka, stroma fala. Nigdy nie zmienia oceny.",
+    "find": "Znajdź miejsce lub wpisz współrzędne",
+    "find_placeholder": "Miejsce lub współrzędne",
+    "find_button": "Szukaj",
+    "find_hint": "Nazwa miejsca albo współrzędne w stopniach dziesiętnych (32.71, -117.23) lub w stopniach i minutach (32°42.6′N 117°13.8′W).",
+    "find_searching": "Wyszukiwanie…",
+    "find_results": "Znalezione miejsca",
+    "find_none": "Nie znaleziono miejsc o tej nazwie. Spróbuj pobliskiej miejscowości albo wpisz współrzędne.",
+    "find_failed": "Nie udało się połączyć z wyszukiwarką miejsc: {message}",
+    "find_credit": "Wybierz jedno, aby przenieść tam pinezkę. Miejsca © autorzy OpenStreetMap, za pośrednictwem Photon."
   },
   "error": {
     "load": "Nie udało się załadować SailCast: {message}",
@@ -577,6 +616,7 @@
     "name_taken": "Ta nazwa jest już zajęta.",
     "radius_out_of_range": "Obszar musi mieć od 2 do 50 km (ok. 1–30 mil lądowych).",
     "length_out_of_range": "Podaj długość od 1 do 50 m (od 3 do 164 ft).",
+    "draft_out_of_range": "Podaj zanurzenie od 0,1 do 10 m (od 0,3 do 33 ft).",
     "unknown_boat": "Wybierz co najmniej jedną łódź.",
     "no_days": "Wybierz co najmniej jeden dzień.",
     "end_before_start": "Koniec musi być później niż początek.",
@@ -592,6 +632,7 @@
     "unknown_user": "Ten użytkownik Home Assistant już nie istnieje.",
     "boat_in_use": "{sailor} żegluje tylko na tej łodzi. Najpierw przypisz tej osobie inną łódź.",
     "fetch_out_of_range": "Otwarta woda musi wynosić od 0,05 do 100 km (ok. 0,03–60 mil lądowych).",
+    "depth_out_of_range": "Podaj głębokość od −10 do 50 m (od −33 do 164 ft).",
     "invalid_sensor": "Wybierz czujnik dla każdego pomiaru albo żaden.",
     "notes_too_long": "Użyj najwyżej 500 znaków.",
     "invalid_source": "Wybierz jedno z proponowanych źródeł albo żadne."
@@ -621,6 +662,9 @@
     "waves": "Fale {range}.",
     "against_flood": "Wiatr przeciwko przypływowi w godzinach ok. {span}: spodziewaj się bardziej stromej, krótkiej fali.",
     "against_ebb": "Wiatr przeciwko odpływowi w godzinach ok. {span}: spodziewaj się bardziej stromej, krótkiej fali.",
+    "strong_flood": "Prąd przypływu dochodzi do {current} kn w godzinach ok. {span} – to połowa lub więcej prędkości, jaką prawdopodobnie osiągniesz przy tym wietrze. Pod prąd możesz ledwo posuwać się naprzód, więc zaplanuj powrót z prądem.",
+    "strong_ebb": "Prąd odpływu dochodzi do {current} kn w godzinach ok. {span} – to połowa lub więcej prędkości, jaką prawdopodobnie osiągniesz przy tym wietrze. Pod prąd możesz ledwo posuwać się naprzód, więc zaplanuj powrót z prądem.",
+    "too_shallow": "Za płytko dla twojego zanurzenia {draft} w godzinach ok. {span}: przy tym stanie pływu w najpłytszym miejscu akwenu zostaje ok. {water} wody.",
     "offshore": "Wiatr wieje od lądu. Jeśli się wywrócisz, zniesie cię od brzegu, więc trzymaj się blisko niego.",
     "water": "Woda {temperature}.",
     "rain": "Prawdopodobny deszcz ({chance}%).",
@@ -647,6 +691,7 @@
     "thunderstorms": "prognozowane burze",
     "thunderstorms_possible": "możliwe burze",
     "lightning": "piorun w odległości {distance}",
+    "too_shallow": "za płytko ({water} wody przy zanurzeniu {draft})",
     "visibility_measured": "widzialność {visibility} Mm, zmierzona w pobliżu"
   },
   "level": {
@@ -780,5 +825,26 @@
     "LAT": "najniższym pływem astronomicznym (LAT)",
     "MSL": "średnim poziomem morza",
     "NAP": "NAP, zbliżonym do średniego poziomu morza"
+  },
+  "trend": {
+    "building": "Wiatr wzmocni się o {change} kn w ciągu najbliższych {hours} godzin",
+    "easing": "Wiatr osłabnie o {change} kn w ciągu najbliższych {hours} godzin",
+    "steady": "Wiatr utrzyma siłę przez najbliższe {hours} godzin",
+    "holding": "kierunek bez zmian: {point}",
+    "veering": "skręci w prawo z {from} na {to}",
+    "backing": "skręci w lewo z {from} na {to}",
+    "line": "{wind}, {direction}.",
+    "line_wind": "{wind}."
+  },
+  "card": {
+    "loading": "Ładowanie prognozy…",
+    "failed": "Nie udało się załadować prognozy SailCast: {message}",
+    "set_up": "Dodaj w SailCast akwen, łódź i żeglarza, aby zobaczyć tutaj prognozę.",
+    "next": "Następne dobre okno",
+    "when": "{day}, {span}",
+    "when_today": "Dziś, {span}",
+    "default": "Pozostaw puste, aby użyć ostatniego wyboru z panelu SailCast.",
+    "all_day": "Przez cały dzień: {why}.",
+    "changes": "{worst} o {time}: {why}."
   }
 }

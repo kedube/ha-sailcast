@@ -109,6 +109,9 @@ const FAMILIES: Record<string, string[]> = {
     "waves",
     "against_flood",
     "against_ebb",
+    "strong_flood",
+    "strong_ebb",
+    "too_shallow",
     "offshore",
     "water",
     "rain",
@@ -134,6 +137,7 @@ const FAMILIES: Record<string, string[]> = {
     "thunderstorms_possible",
     "waves_unknown",
     "lightning",
+    "too_shallow",
   ],
   "spot.sensor": [
     "wind",

@@ -12,7 +12,7 @@ import pytest
 from custom_components.sailcast.geo import compass_point
 from custom_components.sailcast.limits import Level
 from custom_components.sailcast.profiles import SizeClass, Skill
-from custom_components.sailcast.rating import rate, wind_chill
+from custom_components.sailcast.rating import afloat, rate, wind_chill
 from custom_components.sailcast.timeline import Alert, Hour
 
 START = datetime(2026, 11, 7, 18, tzinfo=UTC)
@@ -384,3 +384,34 @@ def test_wind_chill_formula() -> None:
     assert wind_chill(2.0, 10) == pytest.approx(-2.5, abs=0.1)
     assert wind_chill(15.0, 20) == 15.0
     assert wind_chill(-5.0, 2) == -5.0
+
+
+@pytest.mark.parametrize(
+    ("water", "draft", "level"),
+    [
+        # A 1.6 m draft needs 1.9 m of water with the 0.3 m margin.
+        (2.0, 1.6, GOOD),
+        (1.6 + 0.3048, 1.6, GOOD),
+        (1.85, 1.6, NOT_RECOMMENDED),
+        (0.4, 1.6, NOT_RECOMMENDED),
+        (-0.5, 0.9, NOT_RECOMMENDED),
+        (None, 1.6, GOOD),
+        (0.4, None, GOOD),
+    ],
+)
+def test_too_shallow(water: float | None, draft: float | None, level: Level) -> None:
+    """Too little water for the draft is at best not recommended."""
+    rated = afloat(rate(hour(8), C, INT), water, draft)
+    assert rated.level is level
+    assert ("too_shallow" in [reason.key for reason in rated.reasons]) is (
+        level is NOT_RECOMMENDED
+    )
+
+
+def test_too_shallow_keeps_a_worse_rating() -> None:
+    """A dangerous hour stays dangerous, with its own reason first."""
+    rated = afloat(rate(hour(30), K, INT), 0.2, 1.0)
+    assert rated.level is DANGEROUS
+    assert rated.reasons[0].level is DANGEROUS
+    assert rated.reasons[-1].key == "too_shallow"
+    assert rated.reasons[-1].values == {"water": 0.2, "draft": 1.0}

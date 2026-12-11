@@ -1,0 +1,64 @@
+{
+ "type": "Feature",
+ "properties": {
+  "zone": "https://api.weather.gov/zones/forecast/PZZ740",
+  "updated": "2026-11-02T13:30:00-08:00",
+  "periods": [
+   {
+    "number": 1,
+    "name": "This Afternoon",
+    "detailedForecast": "Wind N 10 to 15 kt this evening...becoming variable less than 10 kt. Seas 3 ft. Wave Detail: N 1 foot at 4 seconds, S 1 foot at 14 seconds and W 2 ft at 17 seconds."
+   },
+   {
+    "number": 2,
+    "name": "Tonight",
+    "detailedForecast": "Wind SE 10 kt...becoming W with gusts to 20 kt in the afternoon. Seas 3 ft...building to 4 to 5 ft in the afternoon. W 2 ft at 4 seconds, W 5 ft at 11 seconds and S 1 foot at 15 seconds."
+   },
+   {
+    "number": 3,
+    "name": "Tue",
+    "detailedForecast": "Wind S 10 kt...becoming SE after midnight. Seas 5 to 6 ft. Wave Detail: SE 3 ft at 4 seconds, W 6 ft at 9 seconds and S 1 foot at 14 seconds."
+   },
+   {
+    "number": 4,
+    "name": "Tue Night",
+    "detailedForecast": "Wind E 10 to 15 kt...becoming NW in the afternoon. Seas 4 to 6 ft. Wave Detail: E 2 ft at 4 seconds, W 5 ft at 11 seconds and S 1 foot at 14 seconds."
+   },
+   {
+    "number": 5,
+    "name": "Wed",
+    "detailedForecast": "Wind NE 10 to 15 kt with gusts to 20 kt. Seas 4 to 5 ft. Wave Detail: N 2 ft at 4 seconds, W 4 ft at 11 seconds and S 1 foot at 14 seconds."
+   },
+   {
+    "number": 6,
+    "name": "Wed Night",
+    "detailedForecast": "Wind E 10 to 15 kt in the morning...becoming variable less than 10 kt. Seas 3 to 4 ft. Wave Detail: E 1 foot at 4 seconds, W 4 ft at 11 seconds and S 1 foot at 15 seconds."
+   },
+   {
+    "number": 7,
+    "name": "Thu",
+    "detailedForecast": "Wind NE 10 kt. Seas 3 ft. Wave Detail: NE 2 ft at 4 seconds, W 2 ft at 12 seconds and SW 1 foot at 15 seconds."
+   },
+   {
+    "number": 8,
+    "name": "Thu Night",
+    "detailedForecast": "Wind NE 10 kt in the morning...becoming variable less than 10 kt. Seas 3 ft in the morning... becoming 2 ft or less. Wave Detail: NE 1 foot at 4 seconds, W 2 ft at 12 seconds and SW 1 foot at 15 seconds...subsiding to N 1 foot at 4 seconds, W 1 foot at 12 seconds and SW 1 foot at 15 seconds."
+   },
+   {
+    "number": 9,
+    "name": "Fri",
+    "detailedForecast": "Wind N 10 kt in the evening...becoming variable less than 10 kt. Seas 3 ft in the evening... becoming 2 ft or less. Wave Detail: NW 2 ft at 4 seconds, W 2 ft at 12 seconds and SW 1 foot at 15 seconds...subsiding to NE 1 foot at 4 seconds, W 1 foot at 12 seconds and SW 1 foot at 16 seconds."
+   },
+   {
+    "number": 10,
+    "name": "Fri Night",
+    "detailedForecast": "Wind variable less than 10 kt. Seas 2 ft or less. Wave Detail: NE 1 foot at 4 seconds, W 1 foot at 14 seconds and SW 1 foot at 16 seconds."
+   },
+   {
+    "number": 11,
+    "name": "Sat",
+    "detailedForecast": "Wind variable less than 10 kt. Seas 3 ft. Wave Detail: NW 1 foot at 4 seconds, W 2 ft at 14 seconds and SW 1 foot at 16 seconds."
+   }
+  ]
+ }
+}

@@ -145,6 +145,11 @@ THUNDERSTORM_RAIN: Final = 40.0
 LIGHTNING_DISTANCE: Final = 10 * STATUTE_MILE / 1000
 LIGHTNING_CLEAR: Final = timedelta(minutes=30)
 
+# Depth: an hour is at least not recommended when the tide leaves less water
+# at a spot's shallowest point than the boat's draft and this margin (m),
+# about a foot. Only tides above a chart datum count, as charted depths are.
+DEPTH_MARGIN: Final = FOOT
+
 
 class WarningGroup(StrEnum):
     """Official warnings that share a minimum rating."""

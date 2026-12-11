@@ -221,8 +221,9 @@ class DayTool(_ForecastTool):
         "Get SailCast's hour-by-hour forecast for one day at one spot: each "
         "hour's wind, gusts, waves, air temperature and rain chance, and each "
         "boat's safety rating and score, with the reasons for any rating that "
-        "isn't good, plus the sailing windows, tides, sunrise and sunset. Use "
-        "it for questions about a particular time."
+        "isn't good, plus the sailing windows, tides, sunrise and sunset, and "
+        "the forecaster's written marine forecast for the day. Use it for "
+        "questions about a particular time."
     )
 
     def extra_parameters(self) -> dict[probatio.Marker, Any]:

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+import math
 from typing import Any, Final
 
 from .geo import angle_between, compass_point
@@ -17,6 +18,8 @@ from .limits import (
     AGAINST_CURRENT_MIN_PERIOD,
     AGAINST_CURRENT_MODIFIER,
     BOAT_LIMITS,
+    DEPTH_MARGIN,
+    FOOT,
     SKILL_WIND_LIMITS,
     WARNING_FLOORS,
     Level,
@@ -36,6 +39,16 @@ REEF_MARGIN: Final = 3.0
 AGAINST_CURRENT: Final = 0.8
 AGAINST_CURRENT_WIND: Final = 10.0
 AGAINST_CURRENT_ANGLE: Final = 120.0
+# Current a boat may not make headway against: at least this share of the
+# speed it's likely to sail at, and at least this much (kt). In light air a
+# boat sails at about half the wind's speed, and never faster than its hull
+# speed, 1.34 times the square root of the waterline in feet, in knots,
+# with the waterline about 85% of its length.
+HEADWAY_SHARE: Final = 0.5
+STRONG_CURRENT: Final = 1.0
+SPEED_PER_WIND: Final = 0.5
+HULL_SPEED: Final = 1.34
+WATERLINE: Final = 0.85
 RAIN_LIKELY: Final = 40.0
 POOR_VISIBILITY: Final = 3704.0  # 2 nautical miles, in meters
 
@@ -69,19 +82,25 @@ def advise(
     *,
     tides: Sequence[TideEvent] = (),
     lights: bool = False,
+    length: float | None = None,
+    draft: float | None = None,
+    water: Callable[[Hour], float | None] | None = None,
 ) -> list[Advice]:
     """Return the advice for a day, from the hours still to come.
 
     `hours` are the ones the boat can sail in: its daylight hours, or every
-    hour if it has navigation lights.
+    hour if it has navigation lights. With the boat's `length` (m), strong
+    current is weighed against its likely speed; with its `draft` (m) and the
+    `water` at the spot's least depth each hour, low tide against its draft.
     """
     summary = summarize(hours)
     if summary is None:
         return [Advice("day_over", "sunset")]
     return [
         *_warnings(size, hours),
+        *_shallow(hours, draft, water),
         *_wind(size, skill, summary, hours),
-        *_water(spot, size, summary, hours),
+        *_water(spot, size, summary, hours, length),
         *_weather(summary),
         *_tides_and_sunset(day, hours, tides, lights=lights),
     ]
@@ -136,10 +155,43 @@ def _wind(
     return advice
 
 
-def _water(
-    spot: Spot, size: SizeClass, summary: Summary, hours: Sequence[Hour]
+def _shallow(
+    hours: Sequence[Hour],
+    draft: float | None,
+    water: Callable[[Hour], float | None] | None,
 ) -> list[Advice]:
-    """Cover waves, wind against the current, offshore wind and the water."""
+    """Say when the tide leaves too little water for the boat, as the rating does."""
+    if draft is None or water is None:
+        return []
+    depths = {hour.start: depth for hour in hours if (depth := water(hour)) is not None}
+    low = [
+        hour
+        for hour in hours
+        if hour.start in depths and depths[hour.start] < draft + DEPTH_MARGIN
+    ]
+    return [
+        Advice(
+            "too_shallow",
+            "tide",
+            {
+                "water": min(depths[hour.start] for hour in stretch),
+                "draft": draft,
+                **_span(stretch),
+            },
+            True,
+        )
+        for stretch in _stretches(low)
+    ]
+
+
+def _water(
+    spot: Spot,
+    size: SizeClass,
+    summary: Summary,
+    hours: Sequence[Hour],
+    length: float | None = None,
+) -> list[Advice]:
+    """Cover waves, the current, offshore wind and the water."""
     advice = []
     if summary.waves is not None:
         waves = {"low": summary.waves[0], "high": summary.waves[1]}
@@ -148,6 +200,18 @@ def _water(
     for stretch in _stretches(against, key=_flow):
         values = {"flow": _flow(stretch[0]), **_span(stretch)}
         advice.append(Advice("against_current", "current", values, True))
+    if length is not None:
+        strong = [hour for hour in hours if _outruns(hour, length)]
+        for stretch in _stretches(strong, key=_flow):
+            strongest = max(abs(hour.current or 0) for hour in stretch)
+            advice.append(
+                Advice(
+                    "strong_current",
+                    "current",
+                    {"flow": _flow(stretch[0]), "current": strongest, **_span(stretch)},
+                    True,
+                )
+            )
     # Hour by hour, as the rating judges it.
     if size is SizeClass.DINGHY and any(
         compass_point(hour.wind_direction) in spot.offshore for hour in hours
@@ -219,6 +283,22 @@ def _stretches(
 def _flow(hour: Hour) -> str:
     """Return whether the current is on the flood or the ebb."""
     return "flood" if (hour.current or 0) > 0 else "ebb"
+
+
+def likely_speed(length: float, wind: float) -> float:
+    """Return about how fast a boat of a length (m) sails in a wind (kt), in kt."""
+    hull = HULL_SPEED * math.sqrt(WATERLINE * length / FOOT)
+    return min(hull, SPEED_PER_WIND * wind)
+
+
+def _outruns(hour: Hour, length: float) -> bool:
+    """Return whether the current is strong for the boat's likely speed."""
+    if hour.current is None:
+        return False
+    current = abs(hour.current)
+    return current >= max(
+        STRONG_CURRENT, HEADWAY_SHARE * likely_speed(length, hour.wind)
+    )
 
 
 def _against_current(hour: Hour) -> bool:

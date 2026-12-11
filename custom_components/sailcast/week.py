@@ -1,6 +1,7 @@
 """The week the panel shows for a sailor in one boat at one spot.
 
-Today's earlier hours keep their conditions for the charts, but a day's
+Today's earlier hours keep their conditions for the charts, with the wind
+measured in the hours before and how it's set to change next, but a day's
 windows, score and ratings count only the hours still to come that the boat
 can sail in, as the panel shows them: its daylight hours, or every hour with
 navigation lights. Values are in the timeline's units (knots, meters and °C)
@@ -12,10 +13,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import asdict
 from datetime import datetime
-from typing import Any
+import math
+from typing import Any, Final
 
 from .advice import advise
-from .nowcast import Observation, latest
+from .nowcast import FIELDS, Observation, latest
 from .outlook import (
     BoatOutlook,
     HourOutlook,
@@ -25,10 +27,14 @@ from .outlook import (
     sails,
 )
 from .profiles import SizeClass
+from .providers import HISTORY
 from .rating import Rating
 from .scoring import Slot, Window, best_window, confidence, day_score, steady_level
 from .summary import Summary, hours_between, summarize
 from .timeline import HOUR, Hour
+
+# How far ahead the wind's trend looks.
+TREND_HOURS: Final = 6
 
 
 def week(
@@ -37,6 +43,7 @@ def week(
     """Return a sailor's week in a boat at a spot, for the panel."""
     zone = conditions.days[0].zone if conditions.days else None
     hours = conditions.hours
+    text = conditions.marine_text
     days = []
     for day in conditions.days:
         indexes = [
@@ -95,6 +102,11 @@ def week(
                     for event in conditions.tide_events
                     if event.time.astimezone(zone).date() == day.date
                 ],
+                # The forecaster's written forecast for the day, by language.
+                "forecast_text": [
+                    {"name": dict(period.name), "text": dict(period.text)}
+                    for period in (text.on(day.date) if text else ())
+                ],
                 "advice": [
                     {
                         "key": advice.key,
@@ -110,6 +122,9 @@ def week(
                         [hours[index] for index in ahead],
                         tides=conditions.tide_events,
                         lights=boat.boat.lights,
+                        length=boat.boat.length,
+                        draft=boat.boat.draft,
+                        water=conditions.water,
                     )
                 ],
             }
@@ -137,6 +152,9 @@ def week(
             for event in conditions.current_events
             if first - HOUR <= event.time <= last + HOUR
         ],
+        "trend": _trend(hours, now),
+        "forecast_text_provider": text.provider if text else None,
+        "forecast_text_issued": text.issued.isoformat() if text else None,
         "alerts": [
             {
                 "event": alert.event,
@@ -209,6 +227,49 @@ def readings_now(observations: Sequence[Observation], now: datetime) -> dict[str
             }
             for observation in observations
         ],
+    }
+
+
+def measured(
+    observations: Sequence[Observation], now: datetime
+) -> dict[str, Any] | None:
+    """Return the wind, gusts and direction measured in the past hours, for the chart.
+
+    They come from one source, the best with wind readings in that time, in
+    the order readings nudge the forecast: your sensors, the buoy, then the
+    airport. Wind and gusts are at 10 m, as the forecast is.
+    """
+    for kind in FIELDS["wind"][1]:
+        for observation in observations:
+            if observation.kind != kind:
+                continue
+            series = {
+                key: [
+                    {"time": reading.time.isoformat(), "value": round(reading.value, 1)}
+                    for reading in observation.readings.history.get(key, ())
+                    if now - HISTORY <= reading.time <= now
+                    and math.isfinite(reading.value)
+                ]
+                for key in ("wind", "gust", "wind_direction")
+            }
+            if series["wind"]:
+                return {"kind": kind, "station": observation.station, **series}
+    return None
+
+
+def _trend(hours: Sequence[Hour], now: datetime) -> dict[str, Any] | None:
+    """Return the wind and direction now and TREND_HOURS later, if both are known."""
+    index = next(
+        (i for i, hour in enumerate(hours) if hour.start <= now < hour.start + HOUR),
+        None,
+    )
+    if index is None or index + TREND_HOURS >= len(hours):
+        return None
+    first, last = hours[index], hours[index + TREND_HOURS]
+    return {
+        "hours": TREND_HOURS,
+        "wind": [round(first.wind, 1), round(last.wind, 1)],
+        "direction": [_round(first.wind_direction), _round(last.wind_direction)],
     }
 
 

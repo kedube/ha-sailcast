@@ -10,6 +10,7 @@ calendar commands do.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date, timedelta
 import math
 import re
@@ -46,6 +47,8 @@ from .const import (
     CONF_COMFORT,
     CONF_CURRENT_STATION,
     CONF_DAYS,
+    CONF_DEPTH,
+    CONF_DRAFT,
     CONF_END,
     CONF_EXPOSED,
     CONF_FETCH,
@@ -81,11 +84,11 @@ from .geo import DIRECTIONS
 from .limits import BOAT_LIMITS, SKILL_WIND_LIMITS
 from .planner import calendar_entity, supports
 from .profiles import Spot
-from .providers import ProviderError, Tides, ha_entity
+from .providers import ProviderError, Tides, ha_entity, photon
 from .shoreline import DATA_SHORELINES, Shorelines
 from .sources import async_suggest, suggested
 from .storage import DATA_STORE, PREFERENCES, PlannedSail
-from .week import readings_now, week
+from .week import measured, readings_now, week
 from .wind import DATA_WIND, BudgetSpentError, TooSoonError, WindGrids, areas
 
 # A sail added from the panel lasts at least an hour, and at most a day.
@@ -183,6 +186,9 @@ SPOT_DATA: Final = probatio.Schema(
             cv.string: probatio.ExactSequence([cv.latitude, cv.longitude])
         },
         probatio.Optional(CONF_NOTES, default=""): str,
+        probatio.Optional(CONF_DEPTH, default=None): probatio.Maybe(
+            probatio.Coerce(float)
+        ),
     }
 )
 BOAT_DATA: Final = probatio.Schema(
@@ -190,6 +196,9 @@ BOAT_DATA: Final = probatio.Schema(
         probatio.Required(CONF_SIZE_CLASS): _choices(profiles.SizeClass),
         probatio.Required(CONF_LENGTH): probatio.Coerce(float),
         probatio.Optional(CONF_LIGHTS, default=False): cv.boolean,
+        probatio.Optional(CONF_DRAFT, default=None): probatio.Maybe(
+            probatio.Coerce(float)
+        ),
     }
 )
 COMFORT_DATA: Final = probatio.Schema(
@@ -258,6 +267,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
         ws_settings_delete,
         ws_settings_sources,
         ws_settings_shoreline,
+        ws_settings_places,
         ws_calendar_add,
         ws_calendar_remove,
         ws_planned_list,
@@ -363,8 +373,8 @@ def _calendars(hass: HomeAssistant, user: User) -> list[dict[str, Any]]:
         probatio.Optional("boat"): cv.string,
     }
 )
-@callback
-def ws_forecast(
+@websocket_api.async_response
+async def ws_forecast(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
@@ -388,8 +398,14 @@ def ws_forecast(
     spot = outlook.spot
     fetched = data.sources.forecast.fetched
     sensors = (
-        ha_entity.read(hass, spot.reading_sensors) if spot.reading_sensors else None
+        replace(
+            ha_entity.read(hass, spot.reading_sensors),
+            history=await ha_entity.async_history(hass, spot.reading_sensors, now),
+        )
+        if spot.reading_sensors
+        else None
     )
+    observations = data.sources.readings(spot, sensors)
     shoreline = conditions.shoreline
     result = week(outlook, boat, conditions, now) | {
         "fetched": fetched.isoformat() if fetched else None,
@@ -408,7 +424,11 @@ def ws_forecast(
         | {CONF_SENSORS: dict(spot.sensors)},
         "tide": _tide_source(spot, conditions.tides),
         "warnings": _warning_source(data, spot),
-        "readings": readings_now(data.sources.readings(spot, sensors), now),
+        "readings": readings_now(observations, now),
+        "measured": measured(observations, now),
+        "accuracy": accuracy.as_dict()
+        if (accuracy := (data.sources.accuracy.data or {}).get(spot.id))
+        else None,
         "adjustments": [item.as_dict() for item in conditions.adjustments],
         "shoreline": {
             "on_water": shoreline.on_water,
@@ -829,6 +849,39 @@ async def ws_settings_sources(
             "failed": found.failed,
         },
     )
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): "sailcast/settings/places",
+        probatio.Required("query"): probatio.All(
+            cv.string, probatio.Length(min=2, max=200)
+        ),
+        probatio.Required(CONF_LATITUDE): cv.latitude,
+        probatio.Required(CONF_LONGITUDE): cv.longitude,
+        probatio.Optional("language", default="en"): cv.string,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_settings_places(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send the places that match a name, for the spot editor; nearest the pin first."""
+    try:
+        places = await photon.async_search(
+            async_get_clientsession(hass),
+            msg["query"],
+            latitude=msg[CONF_LATITUDE],
+            longitude=msg[CONF_LONGITUDE],
+            language=msg["language"],
+        )
+    except ProviderError as err:
+        connection.send_error(msg["id"], "unavailable", str(err))
+        return
+    connection.send_result(msg["id"], [place.as_dict() for place in places])
 
 
 @websocket_api.websocket_command(

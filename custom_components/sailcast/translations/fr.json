@@ -22,6 +22,7 @@
             "offshore": "Vent de terre",
             "exposed": "Exposé aux vagues de secteur",
             "fetch": "Fetch (plan d'eau libre au vent)",
+            "depth": "Profondeur minimale",
             "notes": "Notes pour l'IA"
           },
           "data_description": {
@@ -30,6 +31,7 @@
             "offshore": "Le vent venant de ces directions souffle de la terre vers le large.",
             "exposed": "Directions où l'eau est libre et où les vagues peuvent se former.",
             "fetch": "Uniquement pour les rivières et les lacs. SailCast mesure le fetch dans chaque direction à partir de la carte ; renseignez ce champ uniquement pour le remplacer par une seule distance.",
+            "depth": "La plus faible profondeur sur votre route de sortie, comme le chenal ou votre mouillage, telle que la carte l'indique au zéro hydrographique, négative là où le fond découvre. Avec le tirant d'eau d'un bateau et la marée, les heures où il reste trop peu d'eau sont classées « Déconseillé ». Facultatif, et uniquement avec une station de marée.",
             "notes": "Connaissances locales pour l'IA, utilisées dans le briefing et quand vous interrogez Assist sur la navigation : par exemple quand la brise de mer s'établit, ou où la mer devient agitée. Elles ne changent jamais un niveau de sécurité."
           }
         },
@@ -42,6 +44,7 @@
             "offshore": "Vent de terre",
             "exposed": "Exposé aux vagues de secteur",
             "fetch": "Fetch (plan d'eau libre au vent)",
+            "depth": "Profondeur minimale",
             "notes": "Notes pour l'IA"
           },
           "data_description": {
@@ -50,6 +53,7 @@
             "offshore": "Le vent venant de ces directions souffle de la terre vers le large.",
             "exposed": "Directions où l'eau est libre et où les vagues peuvent se former.",
             "fetch": "Uniquement pour les rivières et les lacs. SailCast mesure le fetch dans chaque direction à partir de la carte ; renseignez ce champ uniquement pour le remplacer par une seule distance.",
+            "depth": "La plus faible profondeur sur votre route de sortie, comme le chenal ou votre mouillage, telle que la carte l'indique au zéro hydrographique, négative là où le fond découvre. Avec le tirant d'eau d'un bateau et la marée, les heures où il reste trop peu d'eau sont classées « Déconseillé ». Facultatif, et uniquement avec une station de marée.",
             "notes": "Connaissances locales pour l'IA, utilisées dans le briefing et quand vous interrogez Assist sur la navigation : par exemple quand la brise de mer s'établit, ou où la mer devient agitée. Elles ne changent jamais un niveau de sécurité."
           }
         },
@@ -96,6 +100,7 @@
         "radius_out_of_range": "Le rayon du cercle doit être compris entre 2 et 50 km (environ 1 à 30 miles).",
         "suggestions_unavailable": "Impossible de rechercher les sources proches. Vous pouvez enregistrer sans elles et les ajouter plus tard en modifiant le plan d'eau.",
         "fetch_out_of_range": "Le fetch doit être compris entre 0,05 et 100 km (environ 0,03 à 60 miles).",
+        "depth_out_of_range": "Saisissez une profondeur comprise entre −10 et 50 m (−33 et 164 ft).",
         "invalid_sensor": "Choisissez un capteur pour chaque mesure, ou laissez le champ vide.",
         "notes_too_long": "Utilisez 500 caractères au maximum."
       }
@@ -112,11 +117,13 @@
             "name": "Nom",
             "size_class": "Taille",
             "length": "Longueur",
+            "draft": "Tirant d'eau",
             "lights": "Feux de navigation"
           },
           "data_description": {
             "name": "Par exemple, le nom du bateau.",
             "size_class": "Chaque taille a ses propres limites de sécurité pour le vent, les rafales et les vagues.",
+            "draft": "Jusqu'où le bateau descend sous la flottaison, quille comprise ou dérive basse. Avec la profondeur minimale d'un plan d'eau et sa marée, les heures où il reste trop peu d'eau sous le bateau sont classées « Déconseillé ». Facultatif.",
             "lights": "Activez si le bateau a des feux de navigation en état de marche. Les heures après la tombée de la nuit comptent alors aussi, dans les horaires du marin."
           }
         },
@@ -126,11 +133,13 @@
             "name": "Nom",
             "size_class": "Taille",
             "length": "Longueur",
+            "draft": "Tirant d'eau",
             "lights": "Feux de navigation"
           },
           "data_description": {
             "name": "Par exemple, le nom du bateau.",
             "size_class": "Chaque taille a ses propres limites de sécurité pour le vent, les rafales et les vagues.",
+            "draft": "Jusqu'où le bateau descend sous la flottaison, quille comprise ou dérive basse. Avec la profondeur minimale d'un plan d'eau et sa marée, les heures où il reste trop peu d'eau sous le bateau sont classées « Déconseillé ». Facultatif.",
             "lights": "Activez si le bateau a des feux de navigation en état de marche. Les heures après la tombée de la nuit comptent alors aussi, dans les horaires du marin."
           }
         }
@@ -139,7 +148,8 @@
         "name_required": "Saisissez un nom.",
         "name_too_long": "Utilisez 40 caractères au maximum.",
         "name_taken": "Un autre bateau porte déjà ce nom.",
-        "length_out_of_range": "Saisissez une longueur comprise entre 1 et 50 m (3 et 164 ft)."
+        "length_out_of_range": "Saisissez une longueur comprise entre 1 et 50 m (3 et 164 ft).",
+        "draft_out_of_range": "Saisissez un tirant d'eau compris entre 0,1 et 10 m (0,3 et 33 ft)."
       }
     },
     "sailor": {
@@ -614,6 +624,7 @@
     "check_again": "SailCast est fourni à titre indicatif : vérifiez à nouveau la prévision et les alertes officielles avant de partir.",
     "added_by": "Ajouté par SailCast ({id})",
     "changed_title": "SailCast : la prévision a changé",
-    "changed": "La prévision s'est dégradée pour la sortie prévue à {spot} le {date}, de {start} à {end}, avec {sailor}. Niveau de sécurité actuel : {level}, note {score}. Consultez SailCast avant de partir."
+    "changed": "La prévision s'est dégradée pour la sortie prévue à {spot} le {date}, de {start} à {end}, avec {sailor}. Niveau de sécurité actuel : {level}, note {score}. Consultez SailCast avant de partir.",
+    "window_found": "{spot} sur {boat}, {date}. {window}"
   }
 }

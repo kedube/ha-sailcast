@@ -191,6 +191,10 @@ def render() -> str:
         "| All | Dangerous until "
         f"{_number(limits.LIGHTNING_CLEAR.total_seconds() / 60)} minutes after "
         "the last strike |",
+        "| The tide leaves less water at the spot's least depth than the "
+        f"boat's draft plus {_number(limits.DEPTH_MARGIN / limits.FOOT)} ft "
+        f"({limits.DEPTH_MARGIN:.1f} m), with both set and tides above "
+        "a chart datum | All | At least not recommended |",
         "",
         "The current rules use a wave period of at least "
         f"{_number(limits.AGAINST_CURRENT_MIN_PERIOD)} s. Forecast visibility "

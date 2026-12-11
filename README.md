@@ -30,16 +30,16 @@ It adds a SailCast page to the sidebar, with a week calendar, a day view, an ani
 > [!IMPORTANT]
 > SailCast is advisory. Official forecasts and warnings come first, and the skipper always decides.
 
-[What's in it](#whats-in-it) · [Install](#install) · [Set up](#set-up) · [Wind map](#the-wind-map) · [Outside the US](#outside-the-us) · [Calendar](#your-own-calendar) · [Notifications](#notifications) · [AI briefing and Assist](#ai-briefing-and-assist) · [Entities and actions](#entities-and-actions) · [Troubleshooting](#troubleshooting) · [Limitations](#known-limitations) · [Development](#development)
+[What's in it](#whats-in-it) · [Install](#install) · [Set up](#set-up) · [Wind map](#the-wind-map) · [Dashboard card](#dashboard-card) · [Outside the US](#outside-the-us) · [Calendar](#your-own-calendar) · [Notifications](#notifications) · [AI briefing and Assist](#ai-briefing-and-assist) · [Entities and actions](#entities-and-actions) · [Troubleshooting](#troubleshooting) · [Limitations](#known-limitations) · [Development](#development)
 
 ## What's in it
 
-- **Forecasts for the water:** wind, gusts and waves anywhere, with the wind from three weather models. Official warnings in the US, Canada and Europe. Tides in the US, Canada, the Netherlands and Norway, and anywhere with a WorldTides key. Currents in the US.
+- **Forecasts for the water:** wind, gusts and waves anywhere, with the wind from four weather models. Official warnings in the US, Canada and Europe, and the forecaster's written marine forecast in the US and Canada. Tides in the US, Canada, the Netherlands and Norway, and anywhere with a WorldTides key. Currents in the US.
 - **Lightning:** with a lightning sensor such as Blitzortung's, a Tempest's or an Ecowitt station's, a strike within 10 miles makes every hour dangerous until 30 minutes after it.
-- **Local corrections:** readings from buoys, airports and your own sensors nudge the next few hours, with a buoy's wind scaled from its anemometer to the 10 m forecasts use, and waves on rivers and lakes are worked out from the open water measured on the map.
-- **A sidebar panel:** the week as a calendar, each day hour by hour, an animated wind map, and the settings.
+- **Local corrections:** readings from buoys, airports and your own sensors nudge the next few hours, with a buoy's wind scaled from its anemometer to the 10 m forecasts use, and waves on rivers and lakes are worked out from the open water measured on the map. The day view shows the wind measured today beside the forecast, and how each model has done lately against those readings.
+- **A sidebar panel:** the week as a calendar, each day hour by hour, an animated wind map with rain radar, and the settings. A dashboard card shows today and the next good window.
 - **Your own calendar:** sailing windows go into it one at a time or automatically, and SailCast warns you when a planned sail's forecast gets worse.
-- **Automations:** entities, a calendar, an action, and two blueprints for phone notifications.
+- **Automations:** entities, a calendar, an action, and five blueprints for phone notifications.
 - **AI, if you want it:** a briefing of your week from the AI provider you use in Home Assistant, and answers to sailing questions through Assist. The ratings always come from SailCast's own rules.
 - **12 languages.**
 
@@ -71,7 +71,7 @@ New versions show up under **Settings → Updates**, with their release notes. A
 
 1. Select the button above, or go to **Settings → Devices & services → Add integration** and pick **SailCast**. It asks for nothing, and shows a safety note.
 2. Open **SailCast** in the sidebar, and add your spots, boats and sailors on its **Settings** tab. SailCast's page under Devices & services edits the same settings.
-   - **Spot:** a pin on the water, the kind of water, and which directions are offshore and open to waves. SailCast then suggests the nearest tide station, current station, source of official warnings, buoy and airport; see [outside the US](#outside-the-us) for what each country has. You can add your own sensors too, such as a weather station on the dock.
+   - **Spot:** a pin on the water, the kind of water, and which directions are offshore and open to waves. Place the pin on the map, find a place by name, or type its coordinates, such as 32.71, -117.23 or 32°42.6′N 117°13.8′W. SailCast then suggests the nearest tide station, current station, source of official warnings, buoy and airport; see [outside the US](#outside-the-us) for what each country has. You can add your own sensors too, such as a weather station on the dock.
    - **Boat:** a name, a size, a length, and whether it has navigation lights. With lights, hours after dark count too, so its windows can start before sunrise and run past sunset, and the week calendar shows the whole day instead of just daylight.
    - **Sailor:** their skill, their usual boat and others, and the days they sail, each with its own hours, such as 5 PM on weekdays and sunrise at weekends. A day can have a break in it, such as 9 AM to 11 AM and 3 PM to 7 PM. Optionally, what they enjoy (an ideal wind range, the coldest air they like, and how much rain they mind), and the Home Assistant user the panel opens on them for.
 
@@ -90,13 +90,21 @@ The **Wind map** tab shows the wind or the gusts as colors, with particles that 
   <img alt="SailCast's wind map: the wind over the water around the spots as colors and moving particles, with seamarks, a time slider and days to jump to" src="docs/images/map-light.webp">
 </picture>
 
+**Rain radar** puts the newest radar picture over the wind, whatever time the slider shows, and looks for a newer one every five minutes. In and near the lower 48 states it's the National Weather Service's NEXRAD mosaic, through the Iowa Environmental Mesonet. Elsewhere it's RainViewer's free radar, which only has tiles to a regional zoom, so close up it's blurry. Your browser fetches the radar itself, from those services.
+
 The wind comes as a grid of at most 15 × 15 points: about 2 km apart up close, and further apart as you zoom out. A grid is fetched only for what the map shows, kept for three hours, and used again whenever it covers the view, and nearby spots share one. Each point counts toward Open-Meteo's free allowance of 600 calls a minute, 5,000 an hour and 10,000 a day. So SailCast waits a moment when grids come too quickly, stops fetching them well before the daily limit, and shows the wind it already has instead.
 
 ## Readings and waves
 
-When a buoy, an airport or your own sensor has a fresh reading, SailCast compares it with the forecast for the same place and moves the spot's next few hours by the difference, fading out over six hours. The week view shows what's read now, with who read it and how long ago. A visibility measured nearby can make the hour under way dangerous; a forecast one never does. An airport's visibility, often read inland, can only lower the forecast's, so it never clears fog forecast on the water.
+When a buoy, an airport or your own sensor has a fresh reading, SailCast compares it with the forecast for the same place and moves the spot's next few hours by the difference, fading out over six hours. The week view shows what's read now, with who read it and how long ago. Today's wind chart shows the past 12 hours as measured, as dots beside the forecast, and a line under the chart says where the wind is going over the next six hours, such as "Building 4 kt over the next 6 hours, direction holding SW."
+
+Once a day, SailCast also checks how each weather model's forecast a day ahead did against the spot's wind readings over the past two weeks: your sensors' history in Home Assistant's recorder, else the buoy's, else the airport's. The day view's **Where these numbers come from** shows each model's average error and whether it reads high or low, and the same for SailCast's middle value. It's there to show how far to trust the forecast at each spot. It doesn't change the forecast or any rating. A visibility measured nearby can make the hour under way dangerous; a forecast one never does. An airport's visibility, often read inland, can only lower the forecast's, so it never clears fog forecast on the water.
 
 When you add a spot, SailCast measures how far open water reaches each way from the pin, on OpenStreetMap's map. Rivers and lakes get waves worked out from the wind and that open water upwind. On open water, ocean model waves from a direction the spot is sheltered from are reduced. While a spot's waves aren't known, such as on a river before its open water is measured or while the wave forecast can't be had, its hours are rated caution at best. If the pin is on land, a buoy, airport, sensor or tide station stops reporting, or WorldTides' key is missing or refused, SailCast says so under **Settings → Repairs**.
+
+## Dashboard card
+
+SailCast adds a card for your dashboards with today's score and rating for a sailor's boat at a spot, and the next good window. Selecting it opens the panel. Add it under **Edit dashboard → Add card → SailCast**, and pick the spot, sailor and boat, or leave them empty to follow what each person last chose in the panel. In YAML it's `type: custom:sailcast-card`, with optional `spot`, `sailor` and `boat` IDs, which the card's editor fills in. The card follows your theme and language, and updates when SailCast does.
 
 ## Outside the US
 
@@ -132,14 +140,17 @@ Events and notifications are written in Home Assistant's language. An event you 
 
 ## Notifications
 
-Two blueprints send SailCast's news to your phone through the Home Assistant app. Import one, then create an automation from it under **Settings → Automations & scenes → Blueprints**.
+Five blueprints send SailCast's news to your phone through the Home Assistant app. Import one, then create an automation from it under **Settings → Automations & scenes → Blueprints**.
 
 | Blueprint | What it sends | Import |
 | --- | --- | --- |
 | Tomorrow's sailing windows | The evening before, at a time you pick, each of a sailor's windows for the next day, with its times, score and wind. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fkedube%2Fha-sailcast%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fsailcast%2Fwindows_tomorrow.yaml) |
 | A planned sail got worse | SailCast's message when a window in your calendar no longer looks good, for every sailor or one. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fkedube%2Fha-sailcast%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fsailcast%2Fplanned_sail_changed.yaml) |
+| Great sailing window | When SailCast finds a window reaching a score you pick (80 unless you change it): a new one, or one whose score has risen to it, for every sailor, spot and boat or the ones you pick. Each window is sent once. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fkedube%2Fha-sailcast%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fsailcast%2Fgreat_window.yaml) |
+| New marine warning | When an official marine warning is issued for a spot, such as a small craft advisory, including one that starts later, with when it applies. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fkedube%2Fha-sailcast%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fsailcast%2Fmarine_warning.yaml) |
+| Strong gusts tomorrow | The evening before a day when the gusts at a spot reach a speed you pick (25 kt unless you change it) in daylight: the strongest, when it comes, and the hours at or over that speed. | [![Import](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fkedube%2Fha-sailcast%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fsailcast%2Fgusts_tomorrow.yaml) |
 
-The messages are SailCast's own, in Home Assistant's language; the titles are yours to change. For automations of your own, the `sailcast_planned_sail_changed` event has `sailor`, `spot`, `boat`, `start`, `end`, `calendar`, `title`, `rating`, `score`, `automatic` and `message`. Each event in a sailor's SailCast calendar starts with a line for its window, such as "1 PM to 4:53 PM, score 80 (great). NW 5 to 6 kt, gusts to 15 kt."
+The messages are SailCast's own, in Home Assistant's language; the titles are yours to change. For automations of your own, the `sailcast_planned_sail_changed` event has `sailor`, `spot`, `boat`, `start`, `end`, `calendar`, `title`, `rating`, `score`, `automatic` and `message`, and the `sailcast_window_found` event has `sailor`, `spot`, `boat`, `start`, `end`, `score`, `previous_score` and `message`. Each event in a sailor's SailCast calendar starts with a line for its window, such as "1 PM to 4:53 PM, score 80 (great). NW 5 to 6 kt, gusts to 15 kt."
 
 ## AI briefing and Assist
 
@@ -168,7 +179,9 @@ Each spot has **Notes for the AI**, in the panel's spot dialog and the spot's se
 
 SailCast also gives Assist tools to read its forecast, so you can ask "When's the best time to sail this weekend?" or "Is Saturday afternoon good for the keelboat at the harbor?". To turn them on, open your AI provider under **Settings → Devices & services**, change the settings of its conversation agent, and under **AI tools** select **SailCast**.
 
-Answers are for the person asking: the sailor linked to their Home Assistant user, or, for someone with no sailor linked, the one they picked in the panel. Ask about another sailor by name. The tools only read the forecast; they can't change settings or calendars. A question sends your AI provider what it needs to answer: the forecast for that sailor, the names of the sailors and spots, and the skill and boats of the sailor asking.
+Answers are for the person asking: the sailor linked to their Home Assistant user, or, for someone with no sailor linked, the one they picked in the panel. Ask about another sailor by name. The tools only read the forecast; they can't change settings or calendars. A question sends your AI provider what it needs to answer: the forecast for that sailor, the names of the sailors and spots, and the skill and boats of the sailor asking. The briefing and Assist's answers about a day also get the forecaster's written marine forecast for it, where there is one, which the AI may explain with but never uses to change a rating.
+
+The same tools work from outside Home Assistant, such as from Claude Desktop, through Home Assistant's [Model Context Protocol Server](https://www.home-assistant.io/integrations/mcp_server/) integration. It serves every integration's AI tools unless you pick some under its **Configure**, and since SailCast's tools only read, they're served with its read-only option on too. Answers are for the Home Assistant user the client signs in as.
 
 ## Languages
 
@@ -206,16 +219,19 @@ Add `boat` to rate one of the sailor's other boats. An unknown spot, sailor or b
 
 | What | How often |
 | --- | --- |
-| Forecast from three weather models | Every hour, or every 3 hours once Open-Meteo's free calls for the day run low |
+| Forecast from four weather models | Every hour, or every 3 hours once Open-Meteo's free calls for the day run low |
 | Model agreement | Every 6 hours |
 | Waves | Every 3 hours |
 | Official warnings | Every 5 minutes |
+| The written marine forecast | Every hour; one more than a day old isn't shown |
+| How the models did | Once a day, for each spot with wind readings |
 | Tide and current predictions | Once a day for each station; WorldTides about every five days |
 | Buoy readings | Every 20 minutes |
 | Airport reports | Every 30 minutes |
 | Your own sensors | Whenever the ratings are worked out, and live in the panel |
 | Your lightning sensor | At each strike within 10 miles, and 30 minutes after it |
 | The wind map's grids | When you open or move the map, kept for 3 hours |
+| Rain radar | Every 5 minutes while it's on and the map is in sight |
 
 Ratings, scores and windows are worked out again whenever new data comes in, and at the start of every hour.
 
@@ -283,11 +299,13 @@ The repository holds no personal data. Tests run on responses recorded at made-u
 ## Credits
 
 - Weather and marine data: [Open-Meteo](https://open-meteo.com), under CC BY 4.0. SailCast stays within its free tier for non-commercial use.
-- Tide and current predictions: [NOAA CO-OPS](https://tidesandcurrents.noaa.gov). Marine warnings: the [National Weather Service](https://www.weather.gov). Neither is for navigation.
-- Canadian tides: the [Canadian Hydrographic Service](https://www.tides.gc.ca), under its [licence](https://www.tides.gc.ca/en/licence-agreement); the panel shows its notice with them. Canadian marine warnings: Data Source: [Environment and Climate Change Canada](https://eccc-msc.github.io/open-data/licence/readme_en/).
+- Tide and current predictions: [NOAA CO-OPS](https://tidesandcurrents.noaa.gov). Marine warnings and written forecasts: the [National Weather Service](https://www.weather.gov). Neither is for navigation.
+- Canadian tides: the [Canadian Hydrographic Service](https://www.tides.gc.ca), under its [licence](https://www.tides.gc.ca/en/licence-agreement); the panel shows its notice with them. Canadian marine warnings and forecasts: Data Source: [Environment and Climate Change Canada](https://eccc-msc.github.io/open-data/licence/readme_en/).
 - Dutch tides: [Rijkswaterstaat](https://rijkswaterstaatdata.nl/waterdata/) (CC0). Norwegian tides: ©[Kartverket](https://www.kartverket.no/en/api-and-data/terms-of-use) (CC BY 4.0). Tides with your own key: [WorldTides](https://www.worldtides.info/copyright). The ocean model's sea level: Open-Meteo, with E.U. Copernicus Marine Service information.
 - European warnings: [MeteoAlarm](https://meteoalarm.org) (EUMETNET), from each country's national weather service, under terms equivalent to CC BY 4.0. None of these is for navigation.
-- Buoy readings: NOAA's [National Data Buoy Center](https://www.ndbc.noaa.gov). Airport reports: the [Aviation Weather Center](https://aviationweather.gov).
+- Buoy readings: NOAA's [National Data Buoy Center](https://www.ndbc.noaa.gov). Airport reports: the [Aviation Weather Center](https://aviationweather.gov). The models' past forecasts: Open-Meteo's Previous Runs API.
+- Rain radar: the National Weather Service's NEXRAD mosaic through the [Iowa Environmental Mesonet](https://mesonet.agron.iastate.edu) (public domain), and weather data by [RainViewer](https://www.rainviewer.com), whose free API is for personal use.
+- Place search: [Photon](https://photon.komoot.io), on OpenStreetMap's data (© OpenStreetMap contributors, ODbL).
 - Maps: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, through Home Assistant's own map tiles, with [OpenFreeMap](https://openfreemap.org) as a fallback; seamarks from [OpenSeaMap](https://www.openseamap.org) (CC BY-SA 2.0). Drawn with [MapLibre GL JS](https://maplibre.org) (BSD-3-Clause). The shoreline that fetch is measured on is OpenStreetMap's water, from [OpenFreeMap](https://openfreemap.org)'s tiles (© OpenMapTiles).
 - The panel bundles [Lit](https://lit.dev) (BSD-3-Clause), MapLibre GL JS and [Material Design Icons](https://pictogrammers.com/library/mdi/) (Apache-2.0 icons, MIT code). Their license notices ship with it, in `custom_components/sailcast/frontend/THIRD_PARTY_LICENSES.md`.
 - Wordmark: [Outfit](https://github.com/Outfitio/Outfit-Fonts), under the SIL Open Font License 1.1. More in [docs/brand](docs/brand/README.md).

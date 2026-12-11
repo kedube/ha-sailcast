@@ -33,6 +33,8 @@ from .const import (
     CONF_COMFORT,
     CONF_CURRENT_STATION,
     CONF_DAYS,
+    CONF_DEPTH,
+    CONF_DRAFT,
     CONF_END,
     CONF_EXPOSED,
     CONF_FETCH,
@@ -91,6 +93,11 @@ SENSOR_FIELDS: Final = (*READING_FIELDS, LIGHTNING)
 # Boat lengths, in meters.
 MIN_LENGTH = 1.0
 MAX_LENGTH = 50.0
+# How deep a boat reaches below the water, in meters.
+DRAFT_RANGE: Final = (0.1, 10.0)
+# A spot's least depth at chart datum, in meters: below zero where the bottom
+# dries at low tide, such as the foot of a ramp.
+DEPTH_RANGE: Final = (-10.0, 50.0)
 
 
 # A sailor's ideal wind, in knots, and the coldest air they enjoy, in °C.
@@ -154,7 +161,9 @@ class Spot:
     readings such as "wind", and "lightning", to your own sensors. `fetch`,
     the open water upwind in km, is set by hand only to override the
     shoreline. `notes` are the sailors' local knowledge, which only the AI
-    reads.
+    reads. `depth` is the least depth on the way out at chart datum, in
+    meters, as a chart gives it: with the tide, it says when a boat's draft
+    has too little water under it.
     """
 
     id: str
@@ -177,6 +186,7 @@ class Spot:
         default_factory=dict, hash=False
     )
     notes: str = ""
+    depth: float | None = None
 
     @property
     def open_water(self) -> bool:
@@ -214,15 +224,17 @@ class Spot:
                 for key, point in (data.get(CONF_SOURCE_POINTS) or {}).items()
             },
             notes=data.get(CONF_NOTES) or "",
+            depth=data.get(CONF_DEPTH),
         )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Boat:
-    """A boat. Its length is in meters.
+    """A boat. Its length and draft are in meters.
 
     A boat with navigation lights can sail after dark, so every hour counts
-    for it, not only daylight hours.
+    for it, not only daylight hours. Its draft, if set, is checked against a
+    spot's depth and tide.
     """
 
     id: str
@@ -230,6 +242,7 @@ class Boat:
     size_class: SizeClass
     length: float
     lights: bool = False
+    draft: float | None = None
 
     @classmethod
     def from_subentry(cls, subentry: ConfigSubentry) -> Boat:
@@ -240,6 +253,7 @@ class Boat:
             size_class=SizeClass(subentry.data[CONF_SIZE_CLASS]),
             length=subentry.data[CONF_LENGTH],
             lights=subentry.data.get(CONF_LIGHTS, False),
+            draft=subentry.data.get(CONF_DRAFT),
         )
 
 
@@ -500,6 +514,9 @@ def check_spot(data: Mapping[str, Any]) -> dict[str, str]:
         errors[CONF_FETCH] = "fetch_out_of_range"
     if len(data.get(CONF_NOTES) or "") > MAX_NOTES_LENGTH:
         errors[CONF_NOTES] = "notes_too_long"
+    depth = data.get(CONF_DEPTH)
+    if depth is not None and not DEPTH_RANGE[0] <= depth <= DEPTH_RANGE[1]:
+        errors[CONF_DEPTH] = "depth_out_of_range"
     sensors = data.get(CONF_SENSORS) or {}
     if any(
         key not in SENSOR_FIELDS or not str(entity_id).startswith("sensor.")
@@ -511,9 +528,13 @@ def check_spot(data: Mapping[str, Any]) -> dict[str, str]:
 
 def check_boat(data: Mapping[str, Any]) -> dict[str, str]:
     """Return errors in a boat's data, by field."""
+    errors = {}
     if not MIN_LENGTH <= data[CONF_LENGTH] <= MAX_LENGTH:
-        return {CONF_LENGTH: "length_out_of_range"}
-    return {}
+        errors[CONF_LENGTH] = "length_out_of_range"
+    draft = data.get(CONF_DRAFT)
+    if draft is not None and not DRAFT_RANGE[0] <= draft <= DRAFT_RANGE[1]:
+        errors[CONF_DRAFT] = "draft_out_of_range"
+    return errors
 
 
 def check_sailor(

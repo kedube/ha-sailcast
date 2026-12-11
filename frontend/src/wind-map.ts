@@ -12,6 +12,10 @@
  * The map opens on the spot's wind map area, filling the screen. Once it
  * stops moving, it says what it shows (a `view` event), and the panel brings
  * a grid for that when the one it has no longer serves.
+ *
+ * Rain radar, when turned on, goes over the wind colors: the newest picture
+ * for the chosen spot, whatever hour the slider shows, looked for again every
+ * five minutes while the map is in sight.
  */
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 
@@ -19,6 +23,7 @@ import { define } from "./dialog";
 import { localTime, type Formatter } from "./format";
 import { icon } from "./glyphs";
 import { addSeamarks, createMap, loadMapLibre, MAP_CREDITS, type MapInstance } from "./map";
+import { latestRadar, RADAR_REFRESH, type RadarFrame } from "./radar";
 import { styles } from "./styles";
 import { compass, type Translate } from "./text";
 import type { Bounds, Spot, WindGrid } from "./types";
@@ -43,6 +48,9 @@ const MIN_ZOOM = 7;
 // How long the map rests before asking for the wind where it is, in ms.
 const SETTLE = 400;
 const KM_PER_DEGREE = 111.32;
+// The wind colors' opacity, and with radar over them.
+const WIND_OPACITY = 0.6;
+const UNDER_RADAR = 0.35;
 const CREDITS = `${MAP_CREDITS} · Wind © <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0)`;
 
 interface Dot {
@@ -66,6 +74,9 @@ export class ScWindMap extends LitElement {
     playing: { state: true },
     readout: { state: true },
     failed: { state: true },
+    radar: { state: true },
+    radarFrame: { state: true },
+    radarFailed: { state: true },
   };
 
   declare hass: import("./types").HomeAssistant;
@@ -83,6 +94,12 @@ export class ScWindMap extends LitElement {
   declare playing: boolean;
   declare readout?: string;
   declare failed: boolean;
+  /** Whether rain radar is turned on. */
+  declare radar: boolean;
+  /** The radar picture shown, if one is. */
+  declare radarFrame?: RadarFrame;
+  /** Whether the newest radar picture couldn't be fetched. */
+  declare radarFailed: boolean;
 
   private field?: WindField;
   private map?: MapInstance;
@@ -99,6 +116,9 @@ export class ScWindMap extends LitElement {
   private frame = 0;
   private timer = 0;
   private settle = 0;
+  private radarTimer = 0;
+  /** When the radar last looked for a picture, in ms. */
+  private radarTried = 0;
   private onScreen = true;
   private observer?: IntersectionObserver;
   private readonly reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -111,6 +131,8 @@ export class ScWindMap extends LitElement {
     this.layer = "wind";
     this.playing = false;
     this.failed = false;
+    this.radar = false;
+    this.radarFailed = false;
     this.busy = false;
     this.spots = [];
   }
@@ -127,6 +149,8 @@ export class ScWindMap extends LitElement {
     this.setPlaying(false);
     this.halt();
     window.clearTimeout(this.settle);
+    window.clearTimeout(this.radarTimer);
+    this.radarFrame = undefined;
     this.stop?.();
     this.stop = undefined;
     this.map = undefined;
@@ -158,6 +182,8 @@ export class ScWindMap extends LitElement {
     // changes apply at once, even while tiles are still on their way.
     if (!this.ready) return;
     if (changed.has("spotId") && changed.get("spotId") !== undefined) this.fitToSpot();
+    // Another spot can be another radar's.
+    if (changed.has("radar") || (changed.has("spotId") && this.radar)) void this.refreshRadar();
     if (changed.has("grid")) this.placeGrid();
     if (changed.has("grid") || changed.has("hour") || changed.has("layer")) {
       this.paintField();
@@ -215,10 +241,15 @@ export class ScWindMap extends LitElement {
         id: "wind",
         type: "raster",
         source: "wind",
-        paint: { "raster-opacity": 0.6, "raster-resampling": "linear", "raster-fade-duration": 0 },
+        paint: {
+          "raster-opacity": WIND_OPACITY,
+          "raster-resampling": "linear",
+          "raster-fade-duration": 0,
+        },
       });
       addSeamarks(map);
       this.fitToSpot();
+      if (this.radar) void this.refreshRadar();
       this.paintField();
       this.labelSpots();
       this.measure();
@@ -295,6 +326,74 @@ export class ScWindMap extends LitElement {
         }),
       );
     }, SETTLE);
+  }
+
+  /**
+   * Show the newest radar picture for the chosen spot, and look again in a
+   * while; or, with radar off, take it away.
+   */
+  private async refreshRadar(): Promise<void> {
+    window.clearTimeout(this.radarTimer);
+    const map = this.map;
+    const spot = this.spots.find((item) => item.id === this.spotId);
+    if (!map || !this.ready || !this.radar || !spot) {
+      this.removeRadar();
+      return;
+    }
+    const again = (): void => {
+      this.radarTimer = window.setTimeout(() => void this.refreshRadar(), RADAR_REFRESH);
+    };
+    // Out of sight, it waits.
+    if (!this.onScreen || document.visibilityState === "hidden") {
+      again();
+      return;
+    }
+    this.radarTried = Date.now();
+    let frame: RadarFrame | undefined;
+    try {
+      frame = await latestRadar(spot.latitude, spot.longitude);
+    } catch {
+      frame = undefined;
+    }
+    // It may have been turned off, moved to another spot or closed meanwhile.
+    if (!this.radar || this.map !== map || this.spotId !== spot.id) return;
+    this.radarFailed = !frame;
+    if (frame) this.showRadar(map, frame);
+    again();
+  }
+
+  private showRadar(map: MapInstance, frame: RadarFrame): void {
+    const shown = this.radarFrame;
+    if (shown?.tiles === frame.tiles) return;
+    const source = map.getSource("radar") as { setTiles?: (urls: string[]) => void } | undefined;
+    if (shown?.provider === frame.provider && source?.setTiles) {
+      source.setTiles([frame.tiles]);
+    } else {
+      this.removeRadar();
+      map.addSource("radar", {
+        type: "raster",
+        tiles: [frame.tiles],
+        tileSize: 256,
+        maxzoom: frame.maxzoom,
+        attribution: frame.credit,
+      });
+      map.addLayer(
+        { id: "radar", type: "raster", source: "radar", paint: { "raster-opacity": 0.8 } },
+        "seamarks",
+      );
+      map.setPaintProperty("wind", "raster-opacity", UNDER_RADAR);
+    }
+    this.radarFrame = frame;
+  }
+
+  private removeRadar(): void {
+    window.clearTimeout(this.radarTimer);
+    const map = this.map;
+    if (map?.getLayer("radar")) map.removeLayer("radar");
+    if (map?.getSource("radar")) map.removeSource("radar");
+    if (map?.getLayer("wind")) map.setPaintProperty("wind", "raster-opacity", WIND_OPACITY);
+    this.radarFrame = undefined;
+    this.radarFailed = false;
   }
 
   /** Move the color field and the particles to a new grid's corners. */
@@ -427,6 +526,8 @@ export class ScWindMap extends LitElement {
       if (this.playing) this.setPlaying(false);
       return;
     }
+    // Back in sight after a while, the radar looks for a newer picture.
+    if (this.radar && Date.now() - this.radarTried >= RADAR_REFRESH) void this.refreshRadar();
     if (this.reduced) {
       this.drawArrows();
     } else if (!this.frame) {
@@ -575,17 +676,27 @@ export class ScWindMap extends LitElement {
     const currentDate = current ? localTime(current, this.fmt.zone).date : "";
     return html`<section class="card map-card">
       <div class="map-head">
-        <div class="seg-btns" role="group" aria-label=${t("map.layer_label")}>
-          ${(["wind", "gust"] as const).map(
-            (layer) =>
-              html`<button
-                type="button"
-                aria-pressed=${this.layer === layer ? "true" : "false"}
-                @click=${() => (this.layer = layer)}
-              >
-                ${t(`map.${layer}`)}
-              </button>`,
-          )}
+        <div class="layers">
+          <div class="seg-btns" role="group" aria-label=${t("map.layer_label")}>
+            ${(["wind", "gust"] as const).map(
+              (layer) =>
+                html`<button
+                  type="button"
+                  aria-pressed=${this.layer === layer ? "true" : "false"}
+                  @click=${() => (this.layer = layer)}
+                >
+                  ${t(`map.${layer}`)}
+                </button>`,
+            )}
+          </div>
+          <button
+            type="button"
+            class="radar-btn"
+            aria-pressed=${this.radar ? "true" : "false"}
+            @click=${() => (this.radar = !this.radar)}
+          >
+            ${t("map.radar")}
+          </button>
         </div>
         <div class="mlegend" role="img" aria-label=${t("map.legend")}>
           <div class="bar" style="background:${legendGradient()}"></div>
@@ -610,6 +721,17 @@ export class ScWindMap extends LitElement {
         <canvas class="particles" aria-hidden="true"></canvas>
         <div class="overlay read">${this.readout ?? t(this.touch ? "map.tap" : "map.point")}</div>
         <div class="overlay time">${this.timeLabel(this.hour)}</div>
+        ${
+          this.radar && (this.radarFrame || this.radarFailed)
+            ? html`<p class="overlay radar-time" role="status">
+                ${
+                  this.radarFrame
+                    ? t("map.radar_time", { time: this.fmt.clock(this.radarFrame.time) })
+                    : t("map.radar_failed")
+                }
+              </p>`
+            : nothing
+        }
         ${this.failed ? html`<p class="overlay failed">${t("map.failed")}</p>` : nothing}
         ${this.busy ? html`<p class="overlay busy" role="status">${t("map.loading")}</p>` : nothing}
       </div>
@@ -664,6 +786,7 @@ export class ScWindMap extends LitElement {
             : nothing
         }
         ${t("map.credits")}
+        ${this.radarFrame ? t(`map.radar_credit.${this.radarFrame.provider}`) : nothing}
       </p>
     </section>`;
   }
@@ -682,6 +805,26 @@ export class ScWindMap extends LitElement {
         justify-content: space-between;
         gap: 10px 16px;
         padding: 12px 14px;
+      }
+      .layers {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+      .radar-btn {
+        padding: 6px 14px;
+        border: 1px solid var(--sc-line);
+        border-radius: 999px;
+        background: transparent;
+        color: var(--sc-fg2);
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .radar-btn[aria-pressed="true"] {
+        border-color: var(--sc-primary);
+        background: var(--sc-primary-tint);
+        color: var(--sc-primary-ink);
       }
       .seg-btns {
         display: inline-flex;
@@ -763,6 +906,11 @@ export class ScWindMap extends LitElement {
       .failed {
         right: 10px;
         top: 50px;
+      }
+      /* Under the time. */
+      .radar-time {
+        right: 50px;
+        top: 42px;
       }
       .busy {
         left: 10px;

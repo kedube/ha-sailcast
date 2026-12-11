@@ -1,0 +1,99 @@
+blueprint:
+  name: "SailCast: strong gusts tomorrow"
+  description: >-
+    Sends a notification the evening before a day when SailCast's forecast
+    has gusts at a spot reaching a speed you pick, in daylight: the strongest
+    gust, when it comes, and the hours it's at or over that speed. It reads
+    the forecast with the sailcast.get_forecast action.
+  domain: automation
+  author: SailCast
+  source_url: https://github.com/kedube/ha-sailcast/blob/main/blueprints/automation/sailcast/gusts_tomorrow.yaml
+  homeassistant:
+    min_version: "2026.11.0"
+  input:
+    spot:
+      name: Spot
+      description: The spot, by name, as it's called in SailCast.
+      selector:
+        text: {}
+    sailor:
+      name: Sailor
+      description: >-
+        Any of your sailors, by name. The forecast is asked for a sailor, but
+        the gusts are the same for everyone.
+      selector:
+        text: {}
+    gust:
+      name: Gusts
+      description: Send a notification when gusts reach this speed, in knots.
+      default: 25
+      selector:
+        number:
+          min: 5
+          max: 60
+          step: 1
+          unit_of_measurement: kn
+    notify_device:
+      name: Phone
+      description: The Home Assistant app to send the notification to.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    time:
+      name: Time
+      description: When to send it, the evening before.
+      default: "19:00:00"
+      selector:
+        time: {}
+    title:
+      name: Title
+      default: Strong gusts tomorrow
+      selector:
+        text: {}
+
+mode: single
+
+variables:
+  spot: !input spot
+  gust: !input gust
+
+triggers:
+  - trigger: time
+    at: !input time
+
+actions:
+  - action: sailcast.get_forecast
+    data:
+      spot: !input spot
+      sailor: !input sailor
+    response_variable: forecast
+  - variables:
+      # Tomorrow's daylight hours with gusts at or over the speed asked for.
+      strong: >-
+        {% set tomorrow = (now() + timedelta(days=1)).date() %}
+        {% set ns = namespace(found=[]) %}
+        {% for hour in forecast.hours %}
+          {% if hour.daylight and hour.gust >= gust
+             and as_local(as_datetime(hour.time)).date() == tomorrow %}
+            {% set ns.found = ns.found + [hour] %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.found }}
+  - condition: template
+    value_template: "{{ strong | count > 0 }}"
+  - variables:
+      top: "{{ strong | sort(attribute='gust', reverse=true) | first }}"
+      peak: "{{ as_local(as_datetime(top.time)).strftime('%H:%M') }}"
+      from: "{{ as_local(as_datetime((strong | first).time)).strftime('%H:%M') }}"
+      to: >-
+        {{ (as_local(as_datetime((strong | last).time)) + timedelta(hours=1)).strftime("%H:%M") }}
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: !input title
+    # Such as "Harbor: gusts to 28 kt around 15:00, and 25 kt or more
+    # between 12:00 and 17:00."
+    message: >-
+      {{ forecast.spot }}: gusts to {{ top.gust | round(0) | int }} kt around
+      {{ peak }}, and {{ gust | int }} kt or more between {{ from }} and {{ to }}.

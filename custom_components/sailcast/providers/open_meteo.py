@@ -1,4 +1,4 @@
-"""Open-Meteo: the forecast from three models, marine data, spread and the wind map.
+"""Open-Meteo: the forecast from four models, marine data, spread and the wind map.
 
 One request covers every spot. Times are requested as Unix seconds in UTC,
 with a day of past hours so the timeline can start at local midnight
@@ -12,6 +12,8 @@ its ensemble mean, which costs one variable. The wind map's grid is one
 request for all its points, from Open-Meteo's best model for the place and
 the cell nearest each point, with no past hours. The ocean model's sea level,
 which includes the tide, stands in for tide predictions where a spot has none.
+What each model forecast a day ahead for the past two weeks, from the
+Previous Runs API, goes with what was measured, to show how they did.
 """
 
 from __future__ import annotations
@@ -28,10 +30,24 @@ from . import ProviderError, fetch_json, finite, from_unix
 FORECAST_URL: Final = "https://api.open-meteo.com/v1/forecast"
 MARINE_URL: Final = "https://marine-api.open-meteo.com/v1/marine"
 ENSEMBLE_URL: Final = "https://ensemble-api.open-meteo.com/v1/ensemble"
+PREVIOUS_URL: Final = "https://previous-runs-api.open-meteo.com/v1/forecast"
+# The wind each model forecast for an hour the day before: from about 24 to
+# 47 hours ahead, the forecast a sailor plans the next day with.
+PREVIOUS_VARIABLE: Final = "wind_speed_10m_previous_day1"
+PREVIOUS_DAYS: Final = 14
 SPREAD_MODEL: Final = "ecmwf_ifs025_ensemble_mean"
 
-# ECMWF IFS (9 km), GFS (HRRR for about 40 hours in the US) and ICON.
-MODELS: Final = ("ecmwf_ifs", "ncep_gfs_seamless", "dwd_icon_seamless")
+# ECMWF IFS (9 km), GFS (HRRR for about 40 hours in the US) and ICON: every
+# value comes from these three.
+GLOBAL_MODELS: Final = ("ecmwf_ifs", "ncep_gfs_seamless", "dwd_icon_seamless")
+# Canada's GEM (HRDPS, 2.5 km, for two days in Canada) joins them for wind
+# speed only. Against 16 buoys and platforms in the US, Canada and the North
+# Sea over 30 to 46 days in late 2026, it brought the median closer to what
+# was measured everywhere: about 0.3 kt in Canada and 0.1 kt elsewhere, and
+# never worse by 0.1 kt or more at any station. Its other values weren't
+# tested, so they aren't used.
+WIND_MODEL: Final = "gem_seamless"
+MODELS: Final = (*GLOBAL_MODELS, WIND_MODEL)
 FORECAST_VARIABLES: Final = (
     "wind_speed_10m",
     "wind_gusts_10m",
@@ -75,7 +91,8 @@ type Values = tuple[float | None, ...]
 class Forecast:
     """One place's hourly forecast.
 
-    `values[variable]` holds one series per model, in the order of MODELS.
+    `values[variable]` holds one series per model: wind speed's in the order
+    of MODELS, and every other variable's in the order of GLOBAL_MODELS.
     """
 
     times: tuple[datetime, ...]
@@ -152,6 +169,11 @@ def buoy_calls(points: int) -> float:
     return calls(len(BUOY_VARIABLES), points, PAST_DAYS + NEARBY_DAYS)
 
 
+def previous_calls(points: int) -> float:
+    """Return the calls counted for the models' past day-ahead wind."""
+    return calls(len(MODELS), points, PREVIOUS_DAYS + 1)
+
+
 def spread_calls(points: int) -> float:
     """Return the calls counted for one ensemble spread request."""
     return calls(1, points)
@@ -185,7 +207,7 @@ async def async_get_nearby(
     *,
     sea: bool,
 ) -> list[Forecast]:
-    """Return today's wind and air temperature from the three models at each point.
+    """Return today's wind and air temperature from the models at each point.
 
     Buoys' comes from the nearest sea (`sea`), and airports' from land.
     """
@@ -201,6 +223,43 @@ async def async_get_nearby(
         },
     )
     return parse_forecast(payload, len(points), NEARBY_VARIABLES)
+
+
+async def async_get_previous(
+    session: aiohttp.ClientSession, point: tuple[float, float], *, sea: bool
+) -> Forecast:
+    """Return each model's day-ahead wind for the past two weeks at a point.
+
+    It's the wind speed only, in the order of MODELS, from the sea or land
+    cell as the place's readings are.
+    """
+    payload = await fetch_json(
+        session,
+        PREVIOUS_URL,
+        _params([point], (PREVIOUS_VARIABLE,))
+        | {
+            "models": ",".join(MODELS),
+            "wind_speed_unit": "kn",
+            "past_days": PREVIOUS_DAYS,
+            "forecast_days": 1,
+            "cell_selection": "sea" if sea else "land",
+        },
+    )
+    return parse_previous(payload)
+
+
+def parse_previous(payload: Any) -> Forecast:
+    """Read the models' past day-ahead wind for one place."""
+    (place,) = _places(payload, 1)
+    hourly = place["hourly"]
+    return Forecast(
+        times=_times(hourly),
+        values={
+            "wind_speed_10m": tuple(
+                _series(hourly, f"{PREVIOUS_VARIABLE}_{model}") for model in MODELS
+            )
+        },
+    )
 
 
 async def async_get_marine(
@@ -300,13 +359,19 @@ def parse_forecast(
                 times=_times(hourly),
                 values={
                     variable: tuple(
-                        _series(hourly, f"{variable}_{model}") for model in MODELS
+                        _series(hourly, f"{variable}_{model}")
+                        for model in models_for(variable)
                     )
                     for variable in variables
                 },
             )
         )
     return forecasts
+
+
+def models_for(variable: str) -> tuple[str, ...]:
+    """Return the models a variable is read from."""
+    return MODELS if variable == "wind_speed_10m" else GLOBAL_MODELS
 
 
 def parse_marine(

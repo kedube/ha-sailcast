@@ -22,6 +22,7 @@
             "offshore": "Vítr od břehu",
             "exposed": "Otevřeno vlnám ze směrů",
             "fetch": "Volná voda na návětrné straně",
+            "depth": "Nejmenší hloubka",
             "notes": "Poznámky pro AI"
           },
           "data_description": {
@@ -30,6 +31,7 @@
             "offshore": "Vítr z těchto směrů fouká od břehu.",
             "exposed": "Směry s volnou vodou, kde se mohou vytvořit vlny.",
             "fetch": "Jen pro řeky a jezera. SailCast měří volnou vodu v každém směru z mapy; vyplňte jen tehdy, chcete-li měření nahradit jednou vzdáleností.",
+            "depth": "Nejmenší hloubka na trase, kudy vyplouváte, například v plavebním kanálu nebo u kotviště, jak ji udává mapa vůči nule map; tam, kde dno vysychá, je záporná. Podle ponoru lodi a přílivu a odlivu se hodiny s příliš malou vodou hodnotí jako „nedoporučeno“. Nepovinné; jen pro místo se stanicí přílivu a odlivu.",
             "notes": "Místní znalosti pro AI, které využívá v přehledu a když se Assistu ptáte na plachtění, například kdy se zvedá mořský vánek nebo kde se dělají krátké strmé vlny. Nikdy nemění hodnocení."
           }
         },
@@ -42,6 +44,7 @@
             "offshore": "Vítr od břehu",
             "exposed": "Otevřeno vlnám ze směrů",
             "fetch": "Volná voda na návětrné straně",
+            "depth": "Nejmenší hloubka",
             "notes": "Poznámky pro AI"
           },
           "data_description": {
@@ -50,6 +53,7 @@
             "offshore": "Vítr z těchto směrů fouká od břehu.",
             "exposed": "Směry s volnou vodou, kde se mohou vytvořit vlny.",
             "fetch": "Jen pro řeky a jezera. SailCast měří volnou vodu v každém směru z mapy; vyplňte jen tehdy, chcete-li měření nahradit jednou vzdáleností.",
+            "depth": "Nejmenší hloubka na trase, kudy vyplouváte, například v plavebním kanálu nebo u kotviště, jak ji udává mapa vůči nule map; tam, kde dno vysychá, je záporná. Podle ponoru lodi a přílivu a odlivu se hodiny s příliš malou vodou hodnotí jako „nedoporučeno“. Nepovinné; jen pro místo se stanicí přílivu a odlivu.",
             "notes": "Místní znalosti pro AI, které využívá v přehledu a když se Assistu ptáte na plachtění, například kdy se zvedá mořský vánek nebo kde se dělají krátké strmé vlny. Nikdy nemění hodnocení."
           }
         },
@@ -96,6 +100,7 @@
         "radius_out_of_range": "Poloměr kruhu musí být 2 až 50 km (asi 1 až 30 mil).",
         "suggestions_unavailable": "Nepodařilo se vyhledat zdroje v okolí. Můžete uložit bez nich a přidat je později úpravou místa.",
         "fetch_out_of_range": "Volná voda musí být 0,05 až 100 km (asi 0,03 až 60 mil).",
+        "depth_out_of_range": "Zadejte hloubku od −10 do 50 m (−33 až 164 ft).",
         "invalid_sensor": "Pro každé měření vyberte senzor, nebo pole nechte prázdné.",
         "notes_too_long": "Použijte nejvýše 500 znaků."
       }
@@ -112,11 +117,13 @@
             "name": "Jméno",
             "size_class": "Velikost",
             "length": "Délka",
+            "draft": "Ponor",
             "lights": "Navigační světla"
           },
           "data_description": {
             "name": "Například jméno lodi.",
             "size_class": "Každá velikost má vlastní bezpečnostní limity pro vítr, nárazy větru a vlny.",
+            "draft": "Jak hluboko loď sahá pod hladinu, měřeno ke spodku kýlu nebo spuštěného meče. Podle nejmenší hloubky místa a přílivu a odlivu se hodiny, kdy je pod lodí příliš málo vody, hodnotí jako „nedoporučeno“. Nepovinné.",
             "lights": "Zapněte, pokud má loď funkční navigační světla. Pak se počítají i hodiny po setmění, v rámci časů jachtaře."
           }
         },
@@ -126,11 +133,13 @@
             "name": "Jméno",
             "size_class": "Velikost",
             "length": "Délka",
+            "draft": "Ponor",
             "lights": "Navigační světla"
           },
           "data_description": {
             "name": "Například jméno lodi.",
             "size_class": "Každá velikost má vlastní bezpečnostní limity pro vítr, nárazy větru a vlny.",
+            "draft": "Jak hluboko loď sahá pod hladinu, měřeno ke spodku kýlu nebo spuštěného meče. Podle nejmenší hloubky místa a přílivu a odlivu se hodiny, kdy je pod lodí příliš málo vody, hodnotí jako „nedoporučeno“. Nepovinné.",
             "lights": "Zapněte, pokud má loď funkční navigační světla. Pak se počítají i hodiny po setmění, v rámci časů jachtaře."
           }
         }
@@ -139,7 +148,8 @@
         "name_required": "Zadejte jméno.",
         "name_too_long": "Použijte nejvýše 40 znaků.",
         "name_taken": "Toto jméno už má jiná loď.",
-        "length_out_of_range": "Zadejte délku od 1 do 50 m (3 až 164 ft)."
+        "length_out_of_range": "Zadejte délku od 1 do 50 m (3 až 164 ft).",
+        "draft_out_of_range": "Zadejte ponor od 0,1 do 10 m (0,3 až 33 ft)."
       }
     },
     "sailor": {
@@ -614,6 +624,7 @@
     "check_again": "SailCast jen radí: před vyplutím si znovu zkontrolujte předpověď a oficiální výstrahy.",
     "added_by": "Přidal SailCast ({id})",
     "changed_title": "SailCast: předpověď se změnila",
-    "changed": "Předpověď pro plánovanou plavbu ({sailor}, {spot}) {date} od {start} do {end} se zhoršila. Hodnocení je nyní „{level}“, skóre {score}. Před vyplutím zkontrolujte SailCast."
+    "changed": "Předpověď pro plánovanou plavbu ({sailor}, {spot}) {date} od {start} do {end} se zhoršila. Hodnocení je nyní „{level}“, skóre {score}. Před vyplutím zkontrolujte SailCast.",
+    "window_found": "{spot}, loď {boat}, {date}. {window}"
   }
 }

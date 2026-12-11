@@ -22,6 +22,7 @@
             "offshore": "Vento di terra",
             "exposed": "Esposta alle onde da",
             "fetch": "Specchio d'acqua libero sopravvento",
+            "depth": "Profondità minima",
             "notes": "Note per l'IA"
           },
           "data_description": {
@@ -30,6 +31,7 @@
             "offshore": "Da queste direzioni il vento soffia da terra verso il largo.",
             "exposed": "Direzioni con acque aperte, dove le onde possono crescere.",
             "fetch": "Solo per fiumi e laghi. SailCast misura dalla mappa lo specchio d'acqua libero in ogni direzione; imposta questo valore solo per sostituire quella misura con un'unica distanza.",
+            "depth": "La profondità minima lungo il tuo percorso di uscita, ad esempio il canale o il tuo ormeggio, come riportata sulla carta nautica rispetto allo zero idrografico, negativa dove il fondale emerge. Con il pescaggio di una barca e la marea, le ore con troppo poca acqua sono valutate «sconsigliato». Facoltativo, e solo con una stazione di marea.",
             "notes": "Conoscenza locale per l'IA, usata nel briefing e quando fai domande ad Assist sulla navigazione, ad esempio quando entra la brezza di mare o dove il mare si fa mosso. Non cambia mai una valutazione."
           }
         },
@@ -42,6 +44,7 @@
             "offshore": "Vento di terra",
             "exposed": "Esposta alle onde da",
             "fetch": "Specchio d'acqua libero sopravvento",
+            "depth": "Profondità minima",
             "notes": "Note per l'IA"
           },
           "data_description": {
@@ -50,6 +53,7 @@
             "offshore": "Da queste direzioni il vento soffia da terra verso il largo.",
             "exposed": "Direzioni con acque aperte, dove le onde possono crescere.",
             "fetch": "Solo per fiumi e laghi. SailCast misura dalla mappa lo specchio d'acqua libero in ogni direzione; imposta questo valore solo per sostituire quella misura con un'unica distanza.",
+            "depth": "La profondità minima lungo il tuo percorso di uscita, ad esempio il canale o il tuo ormeggio, come riportata sulla carta nautica rispetto allo zero idrografico, negativa dove il fondale emerge. Con il pescaggio di una barca e la marea, le ore con troppo poca acqua sono valutate «sconsigliato». Facoltativo, e solo con una stazione di marea.",
             "notes": "Conoscenza locale per l'IA, usata nel briefing e quando fai domande ad Assist sulla navigazione, ad esempio quando entra la brezza di mare o dove il mare si fa mosso. Non cambia mai una valutazione."
           }
         },
@@ -96,6 +100,7 @@
         "radius_out_of_range": "Imposta un raggio del cerchio tra 2 e 50 km (circa tra 1 e 30 miglia).",
         "suggestions_unavailable": "Impossibile cercare le fonti vicine. Puoi salvare senza e aggiungerle più tardi modificando la zona.",
         "fetch_out_of_range": "Imposta uno specchio d'acqua libero tra 0,05 e 100 km (circa tra 0,03 e 60 miglia).",
+        "depth_out_of_range": "Inserisci una profondità tra −10 e 50 m (tra −33 e 164 ft).",
         "invalid_sensor": "Scegli un sensore per ogni rilevazione, oppure lascia il campo vuoto.",
         "notes_too_long": "Usa al massimo 500 caratteri."
       }
@@ -112,11 +117,13 @@
             "name": "Nome",
             "size_class": "Dimensione",
             "length": "Lunghezza",
+            "draft": "Pescaggio",
             "lights": "Luci di navigazione"
           },
           "data_description": {
             "name": "Per esempio, il nome della barca.",
             "size_class": "Ogni dimensione ha i propri limiti di sicurezza per vento, raffiche e onde.",
+            "draft": "Quanto la barca scende sotto la linea di galleggiamento, compresa la chiglia o con la deriva abbassata. Con la profondità minima di una zona e la sua marea, le ore con troppo poca acqua sotto la barca sono valutate «sconsigliato». Facoltativo.",
             "lights": "Attiva se la barca ha luci di navigazione funzionanti. Così contano anche le ore dopo il buio, dentro gli orari del velista."
           }
         },
@@ -126,11 +133,13 @@
             "name": "Nome",
             "size_class": "Dimensione",
             "length": "Lunghezza",
+            "draft": "Pescaggio",
             "lights": "Luci di navigazione"
           },
           "data_description": {
             "name": "Per esempio, il nome della barca.",
             "size_class": "Ogni dimensione ha i propri limiti di sicurezza per vento, raffiche e onde.",
+            "draft": "Quanto la barca scende sotto la linea di galleggiamento, compresa la chiglia o con la deriva abbassata. Con la profondità minima di una zona e la sua marea, le ore con troppo poca acqua sotto la barca sono valutate «sconsigliato». Facoltativo.",
             "lights": "Attiva se la barca ha luci di navigazione funzionanti. Così contano anche le ore dopo il buio, dentro gli orari del velista."
           }
         }
@@ -139,7 +148,8 @@
         "name_required": "Inserisci un nome.",
         "name_too_long": "Usa al massimo 40 caratteri.",
         "name_taken": "Un'altra barca ha già questo nome.",
-        "length_out_of_range": "Inserisci una lunghezza tra 1 e 50 m (tra 3 e 164 ft)."
+        "length_out_of_range": "Inserisci una lunghezza tra 1 e 50 m (tra 3 e 164 ft).",
+        "draft_out_of_range": "Inserisci un pescaggio tra 0,1 e 10 m (tra 0,3 e 33 ft)."
       }
     },
     "sailor": {
@@ -614,6 +624,7 @@
     "check_again": "SailCast ha solo valore indicativo: ricontrolla la previsione e gli avvisi ufficiali prima di uscire.",
     "added_by": "Aggiunto da SailCast ({id})",
     "changed_title": "SailCast: previsione cambiata",
-    "changed": "La previsione per l'uscita di {sailor} ({spot}, {date}, dalle {start} alle {end}) è peggiorata. Valutazione attuale: {level}, punteggio {score}. Controlla SailCast prima di uscire."
+    "changed": "La previsione per l'uscita di {sailor} ({spot}, {date}, dalle {start} alle {end}) è peggiorata. Valutazione attuale: {level}, punteggio {score}. Controlla SailCast prima di uscire.",
+    "window_found": "{spot} a bordo di {boat}, {date}. {window}"
   }
 }

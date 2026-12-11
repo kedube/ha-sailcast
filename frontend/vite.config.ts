@@ -24,7 +24,8 @@ function maplibreWorker(): Plugin {
 
 // `npm run build` writes the panel module into the integration, where Home
 // Assistant serves it, with the map in a chunk of its own that loads when a
-// spot editor opens. It's built as an app rather than a library so it's
+// spot editor opens. The dashboard card's loader is a module of its own too,
+// small because every page loads it. It's built as an app rather than a library so it's
 // minified; paths are relative because Home Assistant serves it from
 // /sailcast_static/. `npm run demo` serves index.html with the recorded week.
 export default defineConfig(({ command }) => ({
@@ -41,10 +42,13 @@ export default defineConfig(({ command }) => ({
     // which minified code doesn't carry. It goes in the release zip.
     license: { fileName: "THIRD_PARTY_LICENSES.md" },
     rollupOptions: {
-      input: "src/sailcast-panel.ts",
+      input: {
+        "sailcast-panel": "src/sailcast-panel.ts",
+        "sailcast-card": "src/sailcast-card.ts",
+      },
       output: {
         format: "es",
-        entryFileNames: "sailcast-panel.js",
+        entryFileNames: "[name].js",
         chunkFileNames: "[name]-[hash].js",
       },
     },

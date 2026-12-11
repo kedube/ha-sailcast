@@ -177,6 +177,9 @@ async def test_day(
     assert day["sailing_hours"] == [{"from": "09:00"}]
     assert [window["boat"] for window in day["windows"]] == ["Keelboat", "Cruiser"]
     assert day["tides"]
+    (written,) = day["official_forecast"]
+    assert written["period"] == "Sat"
+    assert written["text"].startswith("Wind ")
     hours = day["hours"]
     assert hours[0]["time"] == "06:00"
     assert hours[-1]["time"] == "16:00"

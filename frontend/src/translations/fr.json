@@ -256,7 +256,7 @@
     "no_window": "Aucun bon créneau",
     "not_sailing": "{sailor} ne navigue pas ce jour-là",
     "who": "{sailor} sur {boat} :",
-    "confidence": "Fiabilité {confidence} : les trois modèles concordent généralement à {spread} nd près.",
+    "confidence": "Fiabilité {confidence} : les trois modèles globaux concordent généralement à {spread} nd près.",
     "sizes": "Tailles de bateau",
     "sizes_sub": "Pour {sailor}, niveau {skill}",
     "your_boat": "Votre bateau",
@@ -265,7 +265,7 @@
     "size_changes": "{best} pendant au moins deux heures d'affilée ; {worst} à {time} ({why}).",
     "wind": "Vent",
     "wind_label": "Vent et rafales au fil de la journée",
-    "key_wind": "Vent (valeur médiane des 3 modèles)",
+    "key_wind": "Vent (valeur médiane des 4 modèles)",
     "key_gusts": "Rafales",
     "key_spread": "Écart entre modèles",
     "key_window": "Meilleur créneau",
@@ -289,7 +289,16 @@
     "current_slack": "Courant {speed} nd (étale)",
     "hours": "Heure par heure",
     "hours_sub": "Heures de jour",
-    "hours_sub_lights": "Toutes les heures, avec feux de navigation"
+    "hours_sub_lights": "Toutes les heures, avec feux de navigation",
+    "written": "Bulletin météo marine",
+    "written_issued": "Émis le {time}",
+    "written_by": {
+      "nws": "Rédigé par le National Weather Service pour la zone marine du plan d'eau, tel que publié.",
+      "eccc": "Source des données : Environnement et Changement climatique Canada. Rédigé pour le secteur maritime du plan d'eau, tel que publié."
+    },
+    "key_measured": "Mesures : {source}",
+    "measured_wind": "Vent mesuré : {wind} nd",
+    "measured_gust": "Vent mesuré : {wind} nd, rafales jusqu'à {gust} nd"
   },
   "ai": {
     "title": "Briefing par IA",
@@ -326,7 +335,14 @@
     "view_budget": "Pour rester dans les appels quotidiens gratuits d'Open-Meteo, le vent ne s'affiche jusqu'à demain que sur les zones que SailCast a déjà.",
     "unavailable": "La carte du vent n'a pas pu se charger : {message}",
     "stale": "Vent de la prévision obtenue le {time} ; SailCast n'a pas pu en récupérer une plus récente.",
-    "credits": "Vent © Open-Meteo (CC BY 4.0), issu de son meilleur modèle pour la zone, heure par heure, avec des points espacés d'environ 2 km de près, et davantage en dézoomant. Carte © les contributeurs d'OpenStreetMap, balisage © OpenSeaMap. Ne pas utiliser pour la navigation."
+    "credits": "Vent © Open-Meteo (CC BY 4.0), issu de son meilleur modèle pour la zone, heure par heure, avec des points espacés d'environ 2 km de près, et davantage en dézoomant. Carte © les contributeurs d'OpenStreetMap, balisage © OpenSeaMap. Ne pas utiliser pour la navigation.",
+    "radar": "Radar de pluie",
+    "radar_time": "Radar à {time}",
+    "radar_failed": "Le radar de pluie n'a pas pu se charger.",
+    "radar_credit": {
+      "iem": "Radar : NEXRAD du NWS via l'Iowa Environmental Mesonet.",
+      "rainviewer": "Radar : données météo de RainViewer."
+    }
   },
   "table": {
     "direction": "Direction",
@@ -348,7 +364,7 @@
   "sources": {
     "title": "D'où viennent ces chiffres",
     "wind": "Vent et météo",
-    "wind_text": "Modèles ECMWF IFS, GFS et ICON via Open-Meteo. SailCast retient la valeur médiane ; l'écart entre les modèles détermine la fiabilité.",
+    "wind_text": "Modèles ECMWF IFS, GFS et ICON via Open-Meteo, avec le modèle canadien GEM pour la vitesse du vent. SailCast retient la valeur médiane ; l'écart entre ECMWF IFS, GFS et ICON détermine la fiabilité.",
     "waves": "Vagues",
     "waves_open": "Maille la plus proche du modèle marin d'Open-Meteo. Dans une baie fermée, il peut surestimer les vagues.",
     "waves_sheltered": "Pour les directions dont ce plan d'eau est abrité, SailCast retient la plus grande des deux valeurs : l'estimation locale ou la moitié de la hauteur du modèle.",
@@ -386,7 +402,15 @@
       "nws_pin": "Alertes du National Weather Service pour le repère",
       "eccc": "Source des données : Environnement et Changement climatique Canada, {zone}",
       "meteoalarm": "MeteoAlarm, pour le repère, d'après {services}"
-    }
+    },
+    "accuracy": "Précision des modèles",
+    "accuracy_text": "La prévision de vent faite la veille, comparée aux mesures ({source}) sur les {days} derniers jours. Écart moyen :",
+    "accuracy_score": "{model} : {error}, {lean}",
+    "accuracy_median": "SailCast (valeur médiane)",
+    "accuracy_high": "surestime de {value}",
+    "accuracy_low": "sous-estime de {value}",
+    "accuracy_even": "sans biais notable",
+    "accuracy_note": "À titre indicatif uniquement : les évaluations et les créneaux utilisent toujours la valeur médiane. Comparaison mise à jour une fois par jour."
   },
   "settings": {
     "admin_note": "Ce sont les mêmes réglages que dans Paramètres → Appareils et services → SailCast : une modification faite à un endroit apparaît aux deux. Seuls les administrateurs peuvent les modifier.",
@@ -510,6 +534,9 @@
     "size_hint": "{lengths}. Prudence dès {caution} nd, dangereux dès {dangerous} nd.",
     "length_feet": "Longueur (ft)",
     "length_meters": "Longueur (m)",
+    "draft_feet": "Tirant d'eau (ft)",
+    "draft_meters": "Tirant d'eau (m)",
+    "draft_hint": "Facultatif : jusqu'où le bateau descend sous la flottaison. Avec la profondeur minimale d'un plan d'eau, les heures où la marée laisse trop peu d'eau sous le bateau sont classées « Déconseillé ».",
     "lights": "Feux de navigation",
     "lights_hint": "Activez si le bateau a des feux de navigation en état de marche. Les heures après la tombée de la nuit comptent alors aussi, dans les horaires du marin.",
     "limits": "Limites pour cette taille, identiques à tous les niveaux"
@@ -562,12 +589,24 @@
     "fetch_km": "Fetch (plan d'eau libre au vent) en km",
     "fetch_miles": "Fetch (plan d'eau libre au vent) en mi",
     "fetch_hint": "Facultatif. SailCast mesure le fetch dans chaque direction à partir de la carte ; indiquez une distance ici uniquement pour le remplacer.",
+    "depth_feet": "Profondeur minimale au zéro hydrographique (ft)",
+    "depth_meters": "Profondeur minimale au zéro hydrographique (m)",
+    "depth_hint": "Facultatif : la plus faible profondeur sur votre route de sortie, comme le chenal ou votre mouillage, telle que la carte l'indique, négative là où le fond découvre. Avec le tirant d'eau d'un bateau et les marées du plan d'eau, les heures où il reste trop peu d'eau sont classées « Déconseillé ».",
     "shore_measuring": "Mesure de l'eau libre autour du repère…",
     "on_land": "Ce repère est sur la terre ferme. Placez-le sur l'eau, là où vous naviguez, pour que SailCast puisse calculer les vagues et le fetch.",
     "shore_open": "L'eau libre s'étend sur {distance} dans le secteur {direction}, et le plan d'eau est ouvert à la mer côté {open}.",
     "shore_closed": "L'eau libre s'étend sur {distance} dans le secteur {direction}.",
     "notes": "Notes pour l'IA",
-    "notes_hint": "Connaissances locales pour l'IA, utilisées dans le briefing et quand vous interrogez Assist sur la navigation : par exemple quand la brise de mer s'établit, ou où la mer devient agitée. Elles ne changent jamais un niveau de sécurité."
+    "notes_hint": "Connaissances locales pour l'IA, utilisées dans le briefing et quand vous interrogez Assist sur la navigation : par exemple quand la brise de mer s'établit, ou où la mer devient agitée. Elles ne changent jamais un niveau de sécurité.",
+    "find": "Rechercher un lieu ou saisir des coordonnées",
+    "find_placeholder": "Un lieu ou des coordonnées",
+    "find_button": "Rechercher",
+    "find_hint": "Le nom d'un lieu, ou des coordonnées en degrés décimaux (32.71, -117.23) ou en degrés et minutes (32°42.6′N 117°13.8′W).",
+    "find_searching": "Recherche…",
+    "find_results": "Lieux trouvés",
+    "find_none": "Aucun lieu trouvé sous ce nom. Essayez une ville proche, ou saisissez des coordonnées.",
+    "find_failed": "Impossible de joindre la recherche de lieux : {message}",
+    "find_credit": "Choisissez-en un pour y déplacer le repère. Lieux © les contributeurs d'OpenStreetMap, via Photon."
   },
   "error": {
     "load": "SailCast n'a pas pu se charger : {message}",
@@ -577,6 +616,7 @@
     "name_taken": "Ce nom est déjà pris.",
     "radius_out_of_range": "Choisissez une zone de 2 à 50 km (environ 1 à 30 miles).",
     "length_out_of_range": "Saisissez une longueur comprise entre 1 et 50 m (3 et 164 ft).",
+    "draft_out_of_range": "Saisissez un tirant d'eau compris entre 0,1 et 10 m (0,3 et 33 ft).",
     "unknown_boat": "Choisissez au moins un bateau.",
     "no_days": "Choisissez au moins un jour.",
     "end_before_start": "La fin doit être après le début.",
@@ -592,6 +632,7 @@
     "unknown_user": "Cet utilisateur Home Assistant n'existe plus.",
     "boat_in_use": "{sailor} n'a que ce bateau. Attribuez-lui d'abord un autre bateau.",
     "fetch_out_of_range": "Indiquez un fetch entre 0,05 et 100 km (environ 0,03 à 60 miles).",
+    "depth_out_of_range": "Saisissez une profondeur comprise entre −10 et 50 m (−33 et 164 ft).",
     "invalid_sensor": "Choisissez un capteur pour chaque mesure, ou aucun.",
     "notes_too_long": "Utilisez 500 caractères au maximum.",
     "invalid_source": "Choisissez l'une des sources proposées, ou aucune."
@@ -621,6 +662,9 @@
     "waves": "Vagues {range}.",
     "against_flood": "Vent contre le flot vers {span} : attendez-vous à un clapot plus creux.",
     "against_ebb": "Vent contre le jusant vers {span} : attendez-vous à un clapot plus creux.",
+    "strong_flood": "Le flot atteint {current} nd vers {span}, soit la moitié ou plus de votre vitesse probable avec ce vent. Face à lui, vous risquez d'avancer à peine : prévoyez de rentrer avec le courant.",
+    "strong_ebb": "Le jusant atteint {current} nd vers {span}, soit la moitié ou plus de votre vitesse probable avec ce vent. Face à lui, vous risquez d'avancer à peine : prévoyez de rentrer avec le courant.",
+    "too_shallow": "Trop peu de fond pour votre tirant d'eau de {draft} vers {span} : la marée laisse environ {water} au point le moins profond du plan d'eau.",
     "offshore": "Le vent souffle de la plage vers le large. Si vous chavirez, vous dériverez loin du rivage, alors restez près du bord.",
     "water": "Eau à {temperature}.",
     "rain": "Pluie probable ({chance} %).",
@@ -647,6 +691,7 @@
     "thunderstorms": "orages prévus",
     "thunderstorms_possible": "orages possibles",
     "lightning": "foudre à {distance}",
+    "too_shallow": "trop peu de fond ({water} d'eau pour un tirant d'eau de {draft})",
     "visibility_measured": "visibilité {visibility} M, mesurée à proximité"
   },
   "level": {
@@ -780,5 +825,26 @@
     "LAT": "niveau de la plus basse mer astronomique",
     "MSL": "niveau moyen de la mer",
     "NAP": "NAP, proche du niveau moyen de la mer"
+  },
+  "trend": {
+    "building": "Le vent forcit de {change} nd dans les {hours} prochaines heures",
+    "easing": "Le vent mollit de {change} nd dans les {hours} prochaines heures",
+    "steady": "Le vent reste stable pendant les {hours} prochaines heures",
+    "holding": "direction {point} inchangée",
+    "veering": "virant de {from} à {to}",
+    "backing": "reculant de {from} à {to}",
+    "line": "{wind}, {direction}.",
+    "line_wind": "{wind}."
+  },
+  "card": {
+    "loading": "Chargement de la prévision…",
+    "failed": "SailCast n'a pas pu charger la prévision : {message}",
+    "set_up": "Ajoutez un plan d'eau, un bateau et un marin dans SailCast pour voir la prévision ici.",
+    "next": "Prochain bon créneau",
+    "when": "{day}, {span}",
+    "when_today": "Aujourd'hui, {span}",
+    "default": "Laissez vide pour reprendre le dernier choix fait dans le panneau SailCast.",
+    "all_day": "Toute la journée : {why}.",
+    "changes": "{worst} à {time} : {why}."
   }
 }

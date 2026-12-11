@@ -22,6 +22,7 @@
             "offshore": "Frånlandsvind",
             "exposed": "Öppen för vågor från",
             "fetch": "Öppet vatten i lovart",
+            "depth": "Minsta djup",
             "notes": "Anteckningar för AI:n"
           },
           "data_description": {
@@ -30,6 +31,7 @@
             "offshore": "Vind från de här riktningarna blåser ut från land.",
             "exposed": "Riktningar med öppet vatten, där vågor kan byggas upp.",
             "fetch": "Bara för älvar och sjöar. SailCast mäter det öppna vattnet åt varje håll utifrån kartan; ange det här bara för att ersätta mätningen med ett enda avstånd.",
+            "depth": "Det minsta djupet på din väg ut, till exempel i farleden eller vid din förtöjningsplats, som sjökortet anger det räknat från sjökortets nollnivå, negativt där det torrfaller. Tillsammans med en båts djupgående och tidvattnet bedöms timmar med för lite vatten som ”avråds”. Valfritt, och bara med en tidvattenstation.",
             "notes": "Lokalkännedom för AI:n, som används i genomgången och när du frågar Assist om segling, till exempel när sjöbrisen kommer in eller var det blir krabb sjö. Den ändrar aldrig en bedömning."
           }
         },
@@ -42,6 +44,7 @@
             "offshore": "Frånlandsvind",
             "exposed": "Öppen för vågor från",
             "fetch": "Öppet vatten i lovart",
+            "depth": "Minsta djup",
             "notes": "Anteckningar för AI:n"
           },
           "data_description": {
@@ -50,6 +53,7 @@
             "offshore": "Vind från de här riktningarna blåser ut från land.",
             "exposed": "Riktningar med öppet vatten, där vågor kan byggas upp.",
             "fetch": "Bara för älvar och sjöar. SailCast mäter det öppna vattnet åt varje håll utifrån kartan; ange det här bara för att ersätta mätningen med ett enda avstånd.",
+            "depth": "Det minsta djupet på din väg ut, till exempel i farleden eller vid din förtöjningsplats, som sjökortet anger det räknat från sjökortets nollnivå, negativt där det torrfaller. Tillsammans med en båts djupgående och tidvattnet bedöms timmar med för lite vatten som ”avråds”. Valfritt, och bara med en tidvattenstation.",
             "notes": "Lokalkännedom för AI:n, som används i genomgången och när du frågar Assist om segling, till exempel när sjöbrisen kommer in eller var det blir krabb sjö. Den ändrar aldrig en bedömning."
           }
         },
@@ -96,6 +100,7 @@
         "radius_out_of_range": "Cirkelns radie måste vara mellan 2 och 50 km (cirka 1–30 engelska mil).",
         "suggestions_unavailable": "Det gick inte att hämta källor i närheten. Du kan spara utan dem och lägga till dem senare genom att redigera platsen.",
         "fetch_out_of_range": "Det öppna vattnet måste vara mellan 0,05 och 100 km (cirka 0,03–60 engelska mil).",
+        "depth_out_of_range": "Ange ett djup mellan −10 och 50 m (−33 och 164 fot).",
         "invalid_sensor": "Välj en sensor för varje mätvärde, eller lämna fältet tomt.",
         "notes_too_long": "Använd högst 500 tecken."
       }
@@ -112,11 +117,13 @@
             "name": "Namn",
             "size_class": "Storlek",
             "length": "Längd",
+            "draft": "Djupgående",
             "lights": "Lanternor"
           },
           "data_description": {
             "name": "Till exempel båtens namn.",
             "size_class": "Varje storlek har egna säkerhetsgränser för vind, byar och vågor.",
+            "draft": "Hur djupt båten går under vattnet, med köl eller centerbord nere. Tillsammans med platsens minsta djup och tidvattnet där bedöms timmar med för lite vatten under båten som ”avråds”. Valfritt.",
             "lights": "Slå på om båten har fungerande lanternor. Då räknas även timmarna efter mörkrets inbrott, inom seglarens tider."
           }
         },
@@ -126,11 +133,13 @@
             "name": "Namn",
             "size_class": "Storlek",
             "length": "Längd",
+            "draft": "Djupgående",
             "lights": "Lanternor"
           },
           "data_description": {
             "name": "Till exempel båtens namn.",
             "size_class": "Varje storlek har egna säkerhetsgränser för vind, byar och vågor.",
+            "draft": "Hur djupt båten går under vattnet, med köl eller centerbord nere. Tillsammans med platsens minsta djup och tidvattnet där bedöms timmar med för lite vatten under båten som ”avråds”. Valfritt.",
             "lights": "Slå på om båten har fungerande lanternor. Då räknas även timmarna efter mörkrets inbrott, inom seglarens tider."
           }
         }
@@ -139,7 +148,8 @@
         "name_required": "Ange ett namn.",
         "name_too_long": "Använd högst 40 tecken.",
         "name_taken": "En annan båt har redan det här namnet.",
-        "length_out_of_range": "Ange en längd mellan 1 och 50 m (3 och 164 fot)."
+        "length_out_of_range": "Ange en längd mellan 1 och 50 m (3 och 164 fot).",
+        "draft_out_of_range": "Ange ett djupgående mellan 0,1 och 10 m (0,3 och 33 fot)."
       }
     },
     "sailor": {
@@ -614,6 +624,7 @@
     "check_again": "SailCast är rådgivande: kontrollera prognosen och officiella varningar igen innan du ger dig ut.",
     "added_by": "Tillagd av SailCast ({id})",
     "changed_title": "SailCast: prognosen har ändrats",
-    "changed": "Prognosen för den planerade seglingen vid {spot} {date}, {start}–{end}, har blivit sämre för {sailor}. Säkerhetsbedömning nu: {level}, poäng {score}. Kontrollera SailCast innan du ger dig ut."
+    "changed": "Prognosen för den planerade seglingen vid {spot} {date}, {start}–{end}, har blivit sämre för {sailor}. Säkerhetsbedömning nu: {level}, poäng {score}. Kontrollera SailCast innan du ger dig ut.",
+    "window_found": "{spot} med {boat}, {date}: {window}"
   }
 }

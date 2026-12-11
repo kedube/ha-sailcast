@@ -22,6 +22,7 @@
             "offshore": "Viento terral",
             "exposed": "Abierta a las olas desde",
             "fetch": "Agua abierta a barlovento",
+            "depth": "Profundidad mínima",
             "notes": "Notas para la IA"
           },
           "data_description": {
@@ -30,6 +31,7 @@
             "offshore": "El viento de estas direcciones sopla desde tierra hacia el agua.",
             "exposed": "Direcciones con agua abierta, donde se pueden formar olas.",
             "fetch": "Solo para ríos y lagos. SailCast mide el agua abierta en cada dirección a partir del mapa; rellena este campo solo para sustituir esa medida por una única distancia.",
+            "depth": "La menor profundidad de tu ruta de salida, como el canal o tu amarre, tal como la da la carta náutica referida al cero hidrográfico, negativa donde el fondo queda en seco. Con el calado de un barco y la marea, las horas con muy poca agua se valoran como no recomendado. Opcional, y solo con una estación de mareas.",
             "notes": "Conocimiento local para la IA, que lo usa en el informe y cuando preguntas a Assist sobre navegar, como cuándo entra la brisa marina o dónde se pica el mar. Nunca cambia una valoración."
           }
         },
@@ -42,6 +44,7 @@
             "offshore": "Viento terral",
             "exposed": "Abierta a las olas desde",
             "fetch": "Agua abierta a barlovento",
+            "depth": "Profundidad mínima",
             "notes": "Notas para la IA"
           },
           "data_description": {
@@ -50,6 +53,7 @@
             "offshore": "El viento de estas direcciones sopla desde tierra hacia el agua.",
             "exposed": "Direcciones con agua abierta, donde se pueden formar olas.",
             "fetch": "Solo para ríos y lagos. SailCast mide el agua abierta en cada dirección a partir del mapa; rellena este campo solo para sustituir esa medida por una única distancia.",
+            "depth": "La menor profundidad de tu ruta de salida, como el canal o tu amarre, tal como la da la carta náutica referida al cero hidrográfico, negativa donde el fondo queda en seco. Con el calado de un barco y la marea, las horas con muy poca agua se valoran como no recomendado. Opcional, y solo con una estación de mareas.",
             "notes": "Conocimiento local para la IA, que lo usa en el informe y cuando preguntas a Assist sobre navegar, como cuándo entra la brisa marina o dónde se pica el mar. Nunca cambia una valoración."
           }
         },
@@ -96,6 +100,7 @@
         "radius_out_of_range": "Pon el radio del círculo entre 2 y 50 km (aprox. de 1 a 30 millas).",
         "suggestions_unavailable": "No se pudieron buscar fuentes cercanas. Puedes guardar sin ellas y añadirlas más tarde editando la zona.",
         "fetch_out_of_range": "La distancia de agua abierta debe estar entre 0,05 y 100 km (aprox. de 0,03 a 60 millas).",
+        "depth_out_of_range": "Introduce una profundidad de entre −10 y 50 m (de −33 a 164 ft).",
         "invalid_sensor": "Elige un sensor para cada medición o déjalo en blanco.",
         "notes_too_long": "Usa 500 caracteres o menos."
       }
@@ -112,11 +117,13 @@
             "name": "Nombre",
             "size_class": "Tamaño",
             "length": "Eslora",
+            "draft": "Calado",
             "lights": "Luces de navegación"
           },
           "data_description": {
             "name": "Por ejemplo, el nombre del barco.",
             "size_class": "Cada tamaño tiene sus propios límites de seguridad de viento, rachas y olas.",
+            "draft": "Cuánto se hunde el barco por debajo de la línea de flotación, incluida la quilla o con la orza bajada. Con la profundidad mínima de una zona y su marea, las horas con muy poca agua bajo el barco se valoran como no recomendado. Opcional.",
             "lights": "Actívalo si el barco tiene luces de navegación que funcionan. Así también cuentan las horas después del anochecer, dentro del horario del navegante."
           }
         },
@@ -126,11 +133,13 @@
             "name": "Nombre",
             "size_class": "Tamaño",
             "length": "Eslora",
+            "draft": "Calado",
             "lights": "Luces de navegación"
           },
           "data_description": {
             "name": "Por ejemplo, el nombre del barco.",
             "size_class": "Cada tamaño tiene sus propios límites de seguridad de viento, rachas y olas.",
+            "draft": "Cuánto se hunde el barco por debajo de la línea de flotación, incluida la quilla o con la orza bajada. Con la profundidad mínima de una zona y su marea, las horas con muy poca agua bajo el barco se valoran como no recomendado. Opcional.",
             "lights": "Actívalo si el barco tiene luces de navegación que funcionan. Así también cuentan las horas después del anochecer, dentro del horario del navegante."
           }
         }
@@ -139,7 +148,8 @@
         "name_required": "Introduce un nombre.",
         "name_too_long": "Usa 40 caracteres o menos.",
         "name_taken": "Ya hay otro barco con este nombre.",
-        "length_out_of_range": "Introduce una eslora de entre 1 y 50 m (de 3 a 164 ft)."
+        "length_out_of_range": "Introduce una eslora de entre 1 y 50 m (de 3 a 164 ft).",
+        "draft_out_of_range": "Introduce un calado de entre 0,1 y 10 m (de 0,3 a 33 ft)."
       }
     },
     "sailor": {
@@ -614,6 +624,7 @@
     "check_again": "SailCast es orientativo: vuelve a consultar el pronóstico y los avisos oficiales antes de salir.",
     "added_by": "Añadido por SailCast ({id})",
     "changed_title": "SailCast: cambio en el pronóstico",
-    "changed": "El pronóstico para la salida de {sailor} en {spot} el {date}, de {start} a {end}, ha empeorado. Valoración actual: {level}, puntuación {score}. Consulta SailCast antes de salir."
+    "changed": "El pronóstico para la salida de {sailor} en {spot} el {date}, de {start} a {end}, ha empeorado. Valoración actual: {level}, puntuación {score}. Consulta SailCast antes de salir.",
+    "window_found": "{spot} en el {boat}, {date}. {window}"
   }
 }

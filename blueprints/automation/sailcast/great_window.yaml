@@ -1,0 +1,85 @@
+blueprint:
+  name: "SailCast: a great sailing window"
+  description: >-
+    Sends a notification when SailCast finds a sailing window that reaches a
+    score you pick: a new window, or one whose score has risen to it, at a
+    sailor's spots and in their boats. Each window is sent once, however its
+    score moves around the mark afterwards. The message is SailCast's own, in
+    Home Assistant's language.
+  domain: automation
+  author: SailCast
+  source_url: https://github.com/kedube/ha-sailcast/blob/main/blueprints/automation/sailcast/great_window.yaml
+  homeassistant:
+    min_version: "2026.11.0"
+  input:
+    notify_device:
+      name: Phone
+      description: The Home Assistant app to send the notification to.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    score:
+      name: Score
+      description: Send windows that reach this score out of 100. SailCast calls 80 and up great.
+      default: 80
+      selector:
+        number:
+          min: 60
+          max: 100
+          step: 1
+          mode: slider
+    sailor:
+      name: Sailor
+      description: Only this sailor's windows, by name. Leave empty for everyone's.
+      default: ""
+      selector:
+        text: {}
+    spot:
+      name: Spot
+      description: Only windows at this spot, by name. Leave empty for every spot.
+      default: ""
+      selector:
+        text: {}
+    boat:
+      name: Boat
+      description: Only windows in this boat, by name. Leave empty for every boat.
+      default: ""
+      selector:
+        text: {}
+    title:
+      name: Title
+      default: Great sailing window
+      selector:
+        text: {}
+
+mode: queued
+
+variables:
+  score: !input score
+  sailor: !input sailor
+  spot: !input spot
+  boat: !input boat
+
+triggers:
+  - trigger: event
+    event_type: sailcast_window_found
+
+conditions:
+  # Only a window that has just reached the score: it's new, or every window
+  # seen there before scored less.
+  - condition: template
+    value_template: >-
+      {% set found = trigger.event.data %}
+      {{ found.score >= score
+         and (found.previous_score is none or found.previous_score < score)
+         and (not sailor or (found.sailor | lower) == (sailor | lower))
+         and (not spot or (found.spot | lower) == (spot | lower))
+         and (not boat or (found.boat | lower) == (boat | lower)) }}
+
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: !input title
+    message: "{{ trigger.event.data.message }}"

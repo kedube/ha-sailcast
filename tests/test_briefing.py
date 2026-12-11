@@ -31,7 +31,7 @@ from pytest_homeassistant.typing import WebSocketGenerator
 
 from custom_components.sailcast import ai, briefing
 
-from .conftest import set_up
+from .conftest import fake_frontend, set_up
 
 type Send = Callable[..., Awaitable[dict[str, Any]]]
 
@@ -106,7 +106,7 @@ class StandInTask(AITaskEntity):
 @pytest.fixture(autouse=True)
 async def mock_http(hass: HomeAssistant) -> Any:
     """Serve real HTTP for the WebSocket client, as in the panel's tests."""
-    hass.config.components.update({"frontend", "panel_custom"})
+    fake_frontend(hass)
     assert await async_setup_component(hass, "http", {})
     hass.http.async_register_static_paths = AsyncMock()  # type: ignore[method-assign]
     return hass.http
@@ -274,6 +274,14 @@ async def test_briefing(
     assert "advice" in days[0]["spots"][0]["boats"][0]
     assert "tides" not in harbor
     assert "advice" not in keelboat
+    # The forecaster's written forecast goes with every day that has one.
+    assert [item["period"] for item in harbor["official_forecast"]] == ["Sat"]
+    assert [item["period"] for item in days[0]["spots"][0]["official_forecast"]] == [
+        "This Afternoon",
+        "Tonight",
+    ]
+    assert "official_forecast" not in days[6]["spots"][0]
+    assert "never changes a rating or a window" in task.instructions
 
     # Asking again gives the same briefing. Another language has none yet.
     assert (await send("briefing", **WRITE))["result"] == result

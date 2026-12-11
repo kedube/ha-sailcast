@@ -11,12 +11,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from types import MappingProxyType
+from typing import Final
 
 from .nowcast import Adjustment, Observation
 from .profiles import Boat, DayHours, Profiles, Sailor, SizeClass, Spot
-from .providers import TideEvent, Tides
+from .providers import MarineText, TideEvent, Tides
 from .providers.noaa_coops import CurrentEvent
-from .rating import Rating, rate
+from .rating import Rating, afloat, rate
 from .scoring import (
     Confidence,
     Slot,
@@ -31,6 +32,11 @@ from .scoring import (
 from .shoreline import Shoreline
 from .timeline import HOUR, Alert, Daylight, Hour
 
+# Tide datums that aren't a chart's: the ocean model's mean sea level, and
+# the Dutch NAP, near it. Charted depths are below a chart datum, so these
+# can't say how much water there is.
+UNCHARTED: Final = frozenset({"MSL", "NAP"})
+
 
 @dataclass(frozen=True, slots=True)
 class SpotConditions:
@@ -38,7 +44,8 @@ class SpotConditions:
 
     `tides` are the predictions its tide comes from, `observations` the
     readings it was built with, `adjustments` how they moved the forecast,
-    and `shoreline` what its waves were worked out from.
+    `shoreline` what its waves were worked out from, and `marine_text` the
+    forecaster's written forecast for its zone or area.
     """
 
     spot: Spot
@@ -51,6 +58,18 @@ class SpotConditions:
     observations: tuple[Observation, ...] = ()
     adjustments: tuple[Adjustment, ...] = ()
     shoreline: Shoreline | None = None
+    marine_text: MarineText | None = None
+
+    @property
+    def charted(self) -> bool:
+        """Return whether tide heights are above a chart datum, as depths are."""
+        return self.tides is not None and self.tides.datum not in UNCHARTED
+
+    def water(self, hour: Hour) -> float | None:
+        """Return the water at the spot's least depth in an hour (m), if known."""
+        if self.spot.depth is None or hour.tide_height is None or not self.charted:
+            return None
+        return self.spot.depth + hour.tide_height
 
     def index_at(self, when: datetime) -> int | None:
         """Return the index of the hour that contains a time."""
@@ -206,8 +225,15 @@ def _boat_outlook(
     sizes: Mapping[SizeClass, tuple[Rating, ...]],
     free: tuple[bool, ...],
 ) -> BoatOutlook:
-    """Return a boat's week. `free` says when the sailor's days and times allow."""
-    ratings = sizes[boat.size_class]
+    """Return a boat's week. `free` says when the sailor's days and times allow.
+
+    Its ratings are its size's, at best not recommended where the tide leaves
+    too little water for its draft.
+    """
+    ratings = [
+        afloat(rating, conditions.water(hour), boat.draft)
+        for hour, rating in zip(conditions.hours, sizes[boat.size_class], strict=True)
+    ]
     hours = tuple(
         HourOutlook(
             hour=hour,

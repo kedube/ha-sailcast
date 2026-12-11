@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 import json
 import math
@@ -11,6 +12,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL, UrlManager
 from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.core import HomeAssistant
 import pytest
@@ -227,10 +229,19 @@ def mock_http(hass: HomeAssistant) -> MagicMock:
     The frontend's package isn't installed for tests. The panel only needs
     somewhere to register its module.
     """
-    for component in ("http", "frontend", "panel_custom"):
-        hass.config.components.add(component)
+    hass.config.components.add("http")
+    fake_frontend(hass)
     hass.http = MagicMock(async_register_static_paths=AsyncMock())
     return hass.http
+
+
+def fake_frontend(hass: HomeAssistant) -> None:
+    """Stand in for the frontend, which isn't installed for tests.
+
+    The panel needs it to be loaded, and the card somewhere to add its loader.
+    """
+    hass.config.components.update({"frontend", "panel_custom"})
+    hass.data[DATA_EXTRA_MODULE_URL] = UrlManager(lambda change, url: None, [])
 
 
 @pytest.fixture
@@ -320,6 +331,10 @@ def mock_sources(
         open_meteo.ENSEMBLE_URL, side_effect=by_point("open_meteo_spread", POINTS)
     )
     aioclient_mock.get(f"{nws.API}/alerts/active", json=fixture("nws_alerts"))
+    aioclient_mock.get(
+        f"{nws.API}/zones/forecast/PZZ740/forecast",
+        json=fixture("nws_zone_forecast_PZZ740"),
+    )
     mock_readings(aioclient_mock)
     mock_tiles(aioclient_mock)
     if not predictions:
@@ -347,8 +362,32 @@ STATION_PAGES = {
 }
 
 
+def previous_runs(
+    winds: dict[str, float] | None = None,
+) -> Callable[[str, URL, Any], Awaitable[AiohttpClientMockResponse]]:
+    """Answer the Previous Runs API with each model's wind steady for two weeks.
+
+    By default every model says 10 kt; `winds` sets each by model ID.
+    """
+
+    async def respond(method: str, url: URL, data: Any) -> AiohttpClientMockResponse:
+        end = RECORDED.replace(minute=0) + timedelta(days=1)
+        hours = (open_meteo.PREVIOUS_DAYS + 1) * 24
+        times = [
+            int((end - timedelta(hours=hours - n)).timestamp()) for n in range(hours)
+        ]
+        hourly: dict[str, Any] = {"time": times}
+        for model in open_meteo.MODELS:
+            wind = (winds or {}).get(model, 10.0)
+            hourly[f"{open_meteo.PREVIOUS_VARIABLE}_{model}"] = [wind] * hours
+        return AiohttpClientMockResponse(method, url, json={"hourly": hourly})
+
+    return respond
+
+
 def mock_readings(aioclient_mock: AiohttpClientMocker) -> None:
-    """Answer the buoys, airports and the forecast where they are."""
+    """Answer the buoys, airports, the forecast there and the models' past wind."""
+    aioclient_mock.get(open_meteo.PREVIOUS_URL, side_effect=previous_runs())
     for buoy in ("46258", "SDBC1"):
         aioclient_mock.get(
             ndbc.REALTIME_URL.format(station=buoy),

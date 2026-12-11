@@ -1,0 +1,82 @@
+blueprint:
+  name: "SailCast: a new marine warning"
+  description: >-
+    Sends a notification when an official marine warning is issued for a
+    spot, such as a small craft advisory or a gale warning, including one
+    that starts later. It reads the spot's marine warning sensor, which lists
+    every warning for the spot's zone or area, and sends each new one with
+    when it applies.
+  domain: automation
+  author: SailCast
+  source_url: https://github.com/kedube/ha-sailcast/blob/main/blueprints/automation/sailcast/marine_warning.yaml
+  homeassistant:
+    min_version: "2026.11.0"
+  input:
+    warning_sensor:
+      name: Marine warning sensor
+      description: The spot's marine warning sensor, such as Harbor Marine warning.
+      selector:
+        entity:
+          filter:
+            - integration: sailcast
+              domain: binary_sensor
+              device_class: safety
+    notify_device:
+      name: Phone
+      description: The Home Assistant app to send the notification to.
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    title:
+      name: Title
+      default: Marine warning
+      selector:
+        text: {}
+
+mode: queued
+
+variables:
+  sensor: !input warning_sensor
+
+triggers:
+  - trigger: state
+    entity_id: !input warning_sensor
+    attribute: warnings
+
+conditions:
+  # While SailCast starts, the sensor has no warnings to compare with, so
+  # every warning would look new.
+  - condition: template
+    value_template: >-
+      {{ trigger.from_state is not none
+         and trigger.from_state.state in ["on", "off"]
+         and trigger.to_state.state in ["on", "off"] }}
+
+actions:
+  - variables:
+      place: >-
+        {{ device_attr(device_id(sensor), "name") or state_attr(sensor, "friendly_name") }}
+      # A warning is new if no warning before had its name and start. Each
+      # goes on a line of its own: "Gale Warning at Harbor, Tue 15:00 to Wed 09:00".
+      lines: >-
+        {% set ns = namespace(before=[], lines=[]) %}
+        {% for warning in trigger.from_state.attributes.get("warnings") or [] %}
+          {% set ns.before = ns.before + [warning.event ~ "|" ~ warning.start] %}
+        {% endfor %}
+        {% for warning in trigger.to_state.attributes.get("warnings") or [] %}
+          {% if (warning.event ~ "|" ~ warning.start) not in ns.before %}
+            {% set start = as_local(as_datetime(warning.start)) %}
+            {% set end = as_local(as_datetime(warning.end)) %}
+            {% set ns.lines = ns.lines + [warning.event ~ " at " ~ place ~ ", "
+              ~ start.strftime("%a %H:%M") ~ " to " ~ end.strftime("%a %H:%M")] %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.lines }}
+  - condition: template
+    value_template: "{{ lines | count > 0 }}"
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: !input title
+    message: '{{ lines | join("\n") }}'

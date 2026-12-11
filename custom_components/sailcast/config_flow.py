@@ -72,6 +72,8 @@ from .const import (
     CONF_CURRENT_STATION,
     CONF_DAYS,
     CONF_DEFAULT_BOAT,
+    CONF_DEPTH,
+    CONF_DRAFT,
     CONF_END,
     CONF_EXPOSED,
     CONF_FETCH,
@@ -548,11 +550,25 @@ class SpotFlow(ProfileFlow):
                         unit_of_measurement=self._distance_unit,
                     )
                 ),
+                probatio.Optional(CONF_DEPTH): NumberSelector(
+                    NumberSelectorConfig(
+                        step=0.1,
+                        mode=NumberSelectorMode.BOX,
+                        unit_of_measurement=self._depth_unit,
+                    )
+                ),
                 probatio.Optional(CONF_NOTES): TextSelector(
                     TextSelectorConfig(multiline=True)
                 ),
             }
         )
+
+    @property
+    def _depth_unit(self) -> UnitOfLength:
+        """Return feet with US units and meters otherwise. Data is in meters."""
+        if self.hass.config.units.length_unit == UnitOfLength.MILES:
+            return UnitOfLength.FEET
+        return UnitOfLength.METERS
 
     def _defaults(self) -> dict[str, Any]:
         return {
@@ -587,6 +603,17 @@ class SpotFlow(ProfileFlow):
                 else None
             ),
             CONF_NOTES: (user_input.get(CONF_NOTES) or "").strip(),
+            # Zero is a depth: the bottom dries at chart datum.
+            CONF_DEPTH: (
+                round(
+                    DistanceConverter.convert(
+                        depth, self._depth_unit, UnitOfLength.METERS
+                    ),
+                    3,
+                )
+                if (depth := user_input.get(CONF_DEPTH)) is not None
+                else None
+            ),
         }
 
     def _to_form(self, subentry: ConfigSubentry) -> dict[str, Any]:
@@ -611,6 +638,11 @@ class SpotFlow(ProfileFlow):
             )
         if notes := data.get(CONF_NOTES):
             form[CONF_NOTES] = notes
+        if (depth := data.get(CONF_DEPTH)) is not None:
+            form[CONF_DEPTH] = round(
+                DistanceConverter.convert(depth, UnitOfLength.METERS, self._depth_unit),
+                1,
+            )
         return form
 
     def _check(self, data: Mapping[str, Any]) -> dict[str, str]:
@@ -646,6 +678,14 @@ class BoatFlow(ProfileFlow):
                         unit_of_measurement=self._length_unit,
                     )
                 ),
+                probatio.Optional(CONF_DRAFT): NumberSelector(
+                    NumberSelectorConfig(
+                        min=0,
+                        step=0.1,
+                        mode=NumberSelectorMode.BOX,
+                        unit_of_measurement=self._length_unit,
+                    )
+                ),
                 probatio.Optional(CONF_LIGHTS, default=False): BooleanSelector(),
             }
         )
@@ -658,18 +698,36 @@ class BoatFlow(ProfileFlow):
             CONF_SIZE_CLASS: user_input[CONF_SIZE_CLASS],
             CONF_LENGTH: round(length, 3),
             CONF_LIGHTS: user_input.get(CONF_LIGHTS, False),
+            CONF_DRAFT: (
+                round(
+                    DistanceConverter.convert(
+                        draft, self._length_unit, UnitOfLength.METERS
+                    ),
+                    3,
+                )
+                if (draft := user_input.get(CONF_DRAFT))
+                else None
+            ),
         }
 
     def _to_form(self, subentry: ConfigSubentry) -> dict[str, Any]:
         length = DistanceConverter.convert(
             subentry.data[CONF_LENGTH], UnitOfLength.METERS, self._length_unit
         )
-        return {
+        form = {
             CONF_NAME: subentry.title,
             CONF_SIZE_CLASS: subentry.data[CONF_SIZE_CLASS],
             CONF_LENGTH: round(length, 1),
             CONF_LIGHTS: subentry.data.get(CONF_LIGHTS, False),
         }
+        if (draft := subentry.data.get(CONF_DRAFT)) is not None:
+            form[CONF_DRAFT] = round(
+                DistanceConverter.convert(
+                    draft, UnitOfLength.METERS, self._length_unit
+                ),
+                1,
+            )
+        return form
 
     def _check(self, data: Mapping[str, Any]) -> dict[str, str]:
         return profiles.check_boat(data)

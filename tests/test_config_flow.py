@@ -171,6 +171,7 @@ async def test_add_spot(
         "exposed": ["s"],
         "fetch": None,
         "notes": "",
+        "depth": None,
         **SOURCES,
         # Each source's name is kept, so the panel can show it.
         "source_names": {
@@ -198,7 +199,9 @@ async def test_sensors_and_fetch(
     The lightning sensor is offered from distance sensors.
     """
     hass.config.units = US_CUSTOMARY_SYSTEM
-    result = await _add(hass, entry, SUBENTRY_SPOT, SPOT_INPUT | {"fetch": 2})
+    result = await _add(
+        hass, entry, SUBENTRY_SPOT, SPOT_INPUT | {"fetch": 2, "depth": -1.5}
+    )
     fields = probatio.to_field_list(
         result["data_schema"], custom_serializer=cv.custom_serializer
     )
@@ -221,6 +224,8 @@ async def test_sensors_and_fetch(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     spot = _only(entry, SUBENTRY_SPOT)
     assert spot.data["fetch"] == 3.219
+    # The least depth is in feet with US units, and can be below chart datum.
+    assert spot.data["depth"] == -0.457
     assert spot.data["sensors"] == {
         "wind": "sensor.dock_wind_speed",
         "wind_direction": "sensor.dock_wind_direction",
@@ -228,6 +233,7 @@ async def test_sensors_and_fetch(
     }
     result = await _edit(hass, entry, spot.subentry_id)
     assert _suggested(result, "fetch") == 2.0
+    assert _suggested(result, "depth") == -1.5
 
 
 async def test_short_fetch_in_miles(
@@ -403,7 +409,12 @@ async def test_add_boat_in_feet(hass: HomeAssistant, entry: MockConfigEntry) -> 
         hass,
         entry,
         SUBENTRY_BOAT,
-        {"name": "Day sailer", "size_class": "small_keelboat", "length": 20},
+        {
+            "name": "Day sailer",
+            "size_class": "small_keelboat",
+            "length": 20,
+            "draft": 3.2,
+        },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     boat = _only(entry, SUBENTRY_BOAT)
@@ -411,11 +422,13 @@ async def test_add_boat_in_feet(hass: HomeAssistant, entry: MockConfigEntry) -> 
         "size_class": "small_keelboat",
         "length": 6.096,
         "lights": False,
+        "draft": 0.975,
     }
 
     result = await _edit(hass, entry, boat.subentry_id)
     assert _suggested(result, "length") == 20.0
     assert _suggested(result, "lights") is False
+    assert _suggested(result, "draft") == 3.2
 
 
 async def test_add_boat_in_meters(hass: HomeAssistant, entry: MockConfigEntry) -> None:

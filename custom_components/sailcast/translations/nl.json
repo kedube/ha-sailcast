@@ -22,6 +22,7 @@
             "offshore": "Aflandige wind",
             "exposed": "Open voor golven uit",
             "fetch": "Open water aan loefzijde",
+            "depth": "Minste diepte",
             "notes": "Notities voor de AI"
           },
           "data_description": {
@@ -30,6 +31,7 @@
             "offshore": "Wind uit deze richtingen waait van het land af.",
             "exposed": "Richtingen met open water, waar golven zich kunnen opbouwen.",
             "fetch": "Alleen voor rivieren en meren. SailCast meet het open water in elke richting op de kaart; vul dit alleen in om dat te vervangen door één afstand.",
+            "depth": "De minste diepte op je weg naar buiten, bijvoorbeeld in de vaargeul of bij je ligplaats, zoals de kaart die geeft ten opzichte van kaartnul; negatief waar het droogvalt. Samen met de diepgang van een boot en het getij krijgen uren met te weinig water ‘afgeraden’. Optioneel, en alleen met een getijstation.",
             "notes": "Lokale kennis voor de AI, gebruikt in de briefing en als je Assist iets over zeilen vraagt, zoals wanneer de zeewind doorkomt of waar het ruig wordt. Het verandert nooit een beoordeling."
           }
         },
@@ -42,6 +44,7 @@
             "offshore": "Aflandige wind",
             "exposed": "Open voor golven uit",
             "fetch": "Open water aan loefzijde",
+            "depth": "Minste diepte",
             "notes": "Notities voor de AI"
           },
           "data_description": {
@@ -50,6 +53,7 @@
             "offshore": "Wind uit deze richtingen waait van het land af.",
             "exposed": "Richtingen met open water, waar golven zich kunnen opbouwen.",
             "fetch": "Alleen voor rivieren en meren. SailCast meet het open water in elke richting op de kaart; vul dit alleen in om dat te vervangen door één afstand.",
+            "depth": "De minste diepte op je weg naar buiten, bijvoorbeeld in de vaargeul of bij je ligplaats, zoals de kaart die geeft ten opzichte van kaartnul; negatief waar het droogvalt. Samen met de diepgang van een boot en het getij krijgen uren met te weinig water ‘afgeraden’. Optioneel, en alleen met een getijstation.",
             "notes": "Lokale kennis voor de AI, gebruikt in de briefing en als je Assist iets over zeilen vraagt, zoals wanneer de zeewind doorkomt of waar het ruig wordt. Het verandert nooit een beoordeling."
           }
         },
@@ -96,6 +100,7 @@
         "radius_out_of_range": "Kies voor de cirkel een straal tussen 2 en 50 km (ongeveer 1 tot 30 mijl).",
         "suggestions_unavailable": "Kon geen bronnen in de buurt opzoeken. Je kunt zonder bronnen opslaan en ze later toevoegen door het vaargebied te bewerken.",
         "fetch_out_of_range": "Kies voor het open water een afstand tussen 0,05 en 100 km (ongeveer 0,03 tot 60 mijl).",
+        "depth_out_of_range": "Vul een diepte in tussen −10 en 50 m (−33 en 164 ft).",
         "invalid_sensor": "Kies voor elke meting een sensor, of laat het veld leeg.",
         "notes_too_long": "Gebruik maximaal 500 tekens."
       }
@@ -112,11 +117,13 @@
             "name": "Naam",
             "size_class": "Grootte",
             "length": "Lengte",
+            "draft": "Diepgang",
             "lights": "Navigatieverlichting"
           },
           "data_description": {
             "name": "Bijvoorbeeld de naam van de boot.",
             "size_class": "Elke grootte heeft eigen veiligheidsgrenzen voor wind, windstoten en golven.",
+            "draft": "Hoe diep de boot onder water steekt, met de kiel of het zwaard omlaag. Samen met de minste diepte van een vaargebied en het getij daar krijgen uren met te weinig water onder de boot ‘afgeraden’. Optioneel.",
             "lights": "Zet aan als de boot werkende navigatieverlichting heeft. Dan tellen ook de uren na het donker worden mee, binnen de tijden van de zeiler."
           }
         },
@@ -126,11 +133,13 @@
             "name": "Naam",
             "size_class": "Grootte",
             "length": "Lengte",
+            "draft": "Diepgang",
             "lights": "Navigatieverlichting"
           },
           "data_description": {
             "name": "Bijvoorbeeld de naam van de boot.",
             "size_class": "Elke grootte heeft eigen veiligheidsgrenzen voor wind, windstoten en golven.",
+            "draft": "Hoe diep de boot onder water steekt, met de kiel of het zwaard omlaag. Samen met de minste diepte van een vaargebied en het getij daar krijgen uren met te weinig water onder de boot ‘afgeraden’. Optioneel.",
             "lights": "Zet aan als de boot werkende navigatieverlichting heeft. Dan tellen ook de uren na het donker worden mee, binnen de tijden van de zeiler."
           }
         }
@@ -139,7 +148,8 @@
         "name_required": "Vul een naam in.",
         "name_too_long": "Gebruik maximaal 40 tekens.",
         "name_taken": "Een andere boot heeft deze naam al.",
-        "length_out_of_range": "Vul een lengte in tussen 1 en 50 m (3 en 164 ft)."
+        "length_out_of_range": "Vul een lengte in tussen 1 en 50 m (3 en 164 ft).",
+        "draft_out_of_range": "Vul een diepgang in tussen 0,1 en 10 m (0,3 en 33 ft)."
       }
     },
     "sailor": {
@@ -614,6 +624,7 @@
     "check_again": "SailCast geeft alleen advies: controleer de verwachting en de officiële waarschuwingen opnieuw voordat je vertrekt.",
     "added_by": "Toegevoegd door SailCast ({id})",
     "changed_title": "SailCast: verwachting gewijzigd",
-    "changed": "De verwachting voor de geplande zeiltocht van {sailor} bij {spot} op {date}, {start} tot {end}, is verslechterd. Beoordeling nu: {level}, score {score}. Kijk in SailCast voordat je vertrekt."
+    "changed": "De verwachting voor de geplande zeiltocht van {sailor} bij {spot} op {date}, {start} tot {end}, is verslechterd. Beoordeling nu: {level}, score {score}. Kijk in SailCast voordat je vertrekt.",
+    "window_found": "{spot} met de {boat}, {date}: {window}"
   }
 }

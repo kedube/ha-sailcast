@@ -65,7 +65,7 @@ async def async_get_config_entry_diagnostics(
                 if source.update_interval
                 else None,
             }
-            for source in data.sources.all
+            for source in (*data.sources.all, data.sources.accuracy)
         },
         "open_meteo_calls_today": round(data.budget.today, 1),
         "planned_sails": len(data.planner.store.planned),

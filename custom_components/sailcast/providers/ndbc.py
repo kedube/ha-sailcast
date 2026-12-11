@@ -3,7 +3,8 @@
 Each station's realtime file holds 45 days, newest first. NDBC answers range
 requests, so SailCast reads only the first 8 KB, which is the last several
 hours. "MM" means missing, as do NaN and infinite values. Fields arrive on
-their own schedules, so each field's newest value is kept with its own time.
+their own schedules, so each field's newest value is kept with its own time,
+and the wind's, gusts' and direction's earlier ones too, for the day chart.
 
 Forecasts give the wind 10 m above the water, but a buoy's anemometer is
 about 3 to 5 m up, where the wind is some 8 to 12% lighter, and a pier's can
@@ -24,12 +25,22 @@ from urllib.parse import quote
 
 import aiohttp
 
-from . import ProviderError, Reading, Readings, fetch_bytes, finite
+from . import (
+    HISTORY,
+    HISTORY_FIELDS,
+    ProviderError,
+    Reading,
+    Readings,
+    fetch_bytes,
+    finite,
+)
 
 STATIONS_URL: Final = "https://www.ndbc.noaa.gov/activestations.xml"
 REALTIME_URL: Final = "https://www.ndbc.noaa.gov/data/realtime2/{station}.txt"
 STATION_PAGE_URL: Final = "https://www.ndbc.noaa.gov/station_page.php?station={station}"
 READ_BYTES: Final = 8192
+# A whole realtime file, 45 days of readings every 10 minutes, is under 1 MB.
+FILE_BYTES: Final = 4 * 1024 * 1024
 PAGE_BYTES: Final = 262_144
 # The height forecasts give the wind at, and the roughness of open water (m).
 STANDARD_HEIGHT: Final = 10.0
@@ -84,6 +95,42 @@ async def async_get_readings(session: aiohttp.ClientSession, station: str) -> Re
     return parse_readings(body.decode("ascii", "replace"))
 
 
+async def async_get_wind_history(
+    session: aiohttp.ClientSession, station: str
+) -> tuple[Reading, ...]:
+    """Return every wind reading in a station's realtime file, oldest first.
+
+    That's the whole file, some 45 days, so it's asked for once a day at most.
+    """
+    body = await fetch_bytes(
+        session,
+        REALTIME_URL.format(station=quote(station.upper(), safe="")),
+        limit=FILE_BYTES,
+    )
+    return parse_wind_history(body.decode("ascii", "replace"))
+
+
+def parse_wind_history(text: str) -> tuple[Reading, ...]:
+    """Read every wind reading in a realtime file, oldest first, in knots."""
+    lines = text.splitlines()
+    header = next((line for line in lines if line.startswith("#YY")), None)
+    if header is None:
+        raise ProviderError("NDBC's file has no header")
+    columns = {name: index for index, name in enumerate(header[1:].split())}
+    if "WSPD" not in columns:
+        return ()
+    found = []
+    for line in lines:
+        parts = line.split()
+        if line.startswith("#") or len(parts) != len(columns):
+            continue
+        if (time := _time(parts, columns)) is None:
+            continue
+        if (value := _value(parts[columns["WSPD"]])) is not None:
+            found.append(Reading(value * KNOTS_PER_METER_PER_SECOND, time))
+    return tuple(reversed(found))
+
+
 async def async_anemometer_height(
     session: aiohttp.ClientSession, station: str
 ) -> float | None:
@@ -124,12 +171,39 @@ def at_standard_height(readings: Readings, height: float | None) -> Readings:
         return readings
     factor = math.log(STANDARD_HEIGHT / ROUGHNESS) / math.log(height / ROUGHNESS)
     fields = dict(readings.fields)
+    history = dict(readings.history)
     for key in ("wind", "gust"):
         if (reading := fields.get(key)) is not None:
             fields[key] = replace(
                 reading, value=reading.value * factor, from_height=height
             )
-    return Readings(fields)
+        if key in history:
+            history[key] = tuple(
+                replace(item, value=item.value * factor, from_height=height)
+                for item in history[key]
+            )
+    return Readings(fields, history)
+
+
+def _time(parts: list[str], columns: dict[str, int]) -> datetime | None:
+    """Return when a row was read, if its time can be read."""
+    try:
+        year, month, day, hour, minute = (
+            int(parts[columns[name]]) for name in _TIME_COLUMNS
+        )
+        return datetime(year, month, day, hour, minute, tzinfo=UTC)
+    except ValueError:
+        return None
+
+
+def _value(raw: str) -> float | None:
+    """Return a column's number, or None if it's missing or not a number."""
+    if raw == MISSING:
+        return None
+    try:
+        return finite(raw)
+    except ValueError:
+        return None
 
 
 def parse_stations(text: str) -> list[Buoy]:
@@ -160,7 +234,11 @@ def parse_stations(text: str) -> list[Buoy]:
 
 
 def parse_readings(text: str) -> Readings:
-    """Read the newest value of each field from the start of a realtime file."""
+    """Read the newest value of each field from the start of a realtime file.
+
+    The wind, gusts and direction keep every reading too, oldest first, back
+    to HISTORY before the newest row.
+    """
     lines = text.splitlines()
     if lines and not text.endswith("\n"):
         # The range ends partway through a line.
@@ -172,29 +250,25 @@ def parse_readings(text: str) -> Readings:
     if any(name not in columns for name in _TIME_COLUMNS):
         raise ProviderError("NDBC's file has no times")
     fields: dict[str, Reading] = {}
+    history: dict[str, list[Reading]] = {}
+    newest: datetime | None = None
     for line in lines:
         if line.startswith("#"):
             continue
         parts = line.split()
-        if len(parts) != len(columns):
+        if len(parts) != len(columns) or (time := _time(parts, columns)) is None:
             continue
-        try:
-            year, month, day, hour, minute = (
-                int(parts[columns[name]]) for name in _TIME_COLUMNS
-            )
-            time = datetime(year, month, day, hour, minute, tzinfo=UTC)
-        except ValueError:
-            continue
+        newest = newest or time
         for column, (key, factor) in COLUMNS.items():
-            if key in fields or column not in columns:
+            kept = key in HISTORY_FIELDS and newest - time <= HISTORY
+            if (key in fields and not kept) or column not in columns:
                 continue
-            raw = parts[columns[column]]
-            if raw == MISSING:
+            if (value := _value(parts[columns[column]])) is None:
                 continue
-            try:
-                value = finite(raw)
-            except ValueError:
-                continue
-            if value is not None:
-                fields[key] = Reading(value * factor, time)
-    return Readings(fields)
+            reading = Reading(value * factor, time)
+            fields.setdefault(key, reading)
+            if kept:
+                history.setdefault(key, []).append(reading)
+    return Readings(
+        fields, {key: tuple(reversed(items)) for key, items in history.items()}
+    )

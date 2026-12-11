@@ -16,6 +16,7 @@ from custom_components.sailcast.profiles import (
     Spot,
     WaterType,
 )
+from custom_components.sailcast.providers import Tides
 from custom_components.sailcast.timeline import Daylight, Hour, daylight
 from custom_components.sailcast.week import week
 
@@ -244,3 +245,81 @@ def test_no_windows_in_the_arctic_dark() -> None:
     assert spans(lit) == [(midnight, midnight + timedelta(days=1))]
     assert sum(item.hour.daylight for item in unlit.hours) <= 2
     assert all(end - start <= timedelta(hours=2) for start, end in spans(unlit))
+
+
+def tidal(datum: str = "MLLW") -> SpotConditions:
+    """Return the Saturday with a low tide at noon, at a spot 0.5 m deep."""
+    base = conditions()
+    hours = tuple(
+        Hour(
+            **{name: getattr(hour, name) for name in hour.__slots__}
+            | {"tide_height": abs(index - 12) * 0.2}
+        )
+        for index, hour in enumerate(base.hours)
+    )
+    spot = Spot(
+        **{name: getattr(SPOT, name) for name in SPOT.__slots__} | {"depth": 0.5}
+    )
+    return SpotConditions(
+        spot=spot,
+        hours=hours,
+        days=base.days,
+        tides=Tides("9410170", (), datum=datum),
+    )
+
+
+def test_too_shallow_for_a_deep_boat() -> None:
+    """Around low tide a 1.6 m draft has too little water; without a draft, any."""
+    deep = Boat(
+        id="boat_deep",
+        name="Deep",
+        size_class=SizeClass.CRUISER,
+        length=10.4,
+        draft=1.6,
+    )
+    crew = Sailor(
+        id="sailor_alex",
+        name="Alex",
+        skill=Skill.INTERMEDIATE,
+        boats=(deep.id, UNLIT.id),
+        week={"sat": ALL_DAY},
+    )
+    found = outlook(crew, tidal(), {deep.id: deep, UNLIT.id: UNLIT})
+    by_boat = {item.boat.id: item for item in found.boats}
+    # 0.5 m deep, a 1.6 m draft and the 0.3 m margin need the tide above
+    # 1.4 m: from 5 AM to 7 PM it isn't, so the only windows would be in the
+    # dark, which an unlit boat can't use.
+    levels = [item.rating.level.key for item in by_boat[deep.id].hours]
+    assert levels[12] == "not_recommended"
+    assert levels[5] == levels[19] == "not_recommended"
+    assert levels[4] == levels[20] == "good"
+    assert "too_shallow" in [
+        reason.key for reason in by_boat[deep.id].hours[12].rating.reasons
+    ]
+    assert spans(by_boat[deep.id]) == []
+    assert spans(by_boat[UNLIT.id]) != []
+    # The sizes' own ratings don't know any boat's draft.
+    assert found.sizes[SizeClass.CRUISER][12].level.key == "good"
+
+
+def test_depth_needs_a_chart_datum() -> None:
+    """Heights above mean sea level or NAP can't say how much water a depth has."""
+    deep = Boat(
+        id="boat_deep",
+        name="Deep",
+        size_class=SizeClass.CRUISER,
+        length=10.4,
+        draft=1.6,
+    )
+    crew = Sailor(
+        id="sailor_alex",
+        name="Alex",
+        skill=Skill.INTERMEDIATE,
+        boats=(deep.id,),
+        week={"sat": ALL_DAY},
+    )
+    for datum in ("MSL", "NAP"):
+        found = outlook(crew, tidal(datum), {deep.id: deep})
+        assert found.boats[0].hours[12].rating.level.key == "good"
+    assert tidal().water(tidal().hours[12]) == 0.5
+    assert tidal("NAP").water(tidal().hours[12]) is None

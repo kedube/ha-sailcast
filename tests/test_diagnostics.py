@@ -68,7 +68,7 @@ async def test_diagnostics(hass: HomeAssistant, loaded: MockConfigEntry) -> None
     assert diagnostics["sources"]["SailCast warnings"]["update_interval"] == 300
     # The entry reloaded twice, fetching the forecast, marine data and the
     # ensemble's spread each time, and the count keeps going.
-    assert diagnostics["open_meteo_calls_today"] == 36.6
+    assert diagnostics["open_meteo_calls_today"] == 43.8
     assert diagnostics["planned_sails"] == 0
     assert diagnostics["wind_grids"] == []
     assert diagnostics["results"]["outlooks"] == 6

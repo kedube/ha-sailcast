@@ -22,6 +22,7 @@
             "offshore": "Vento terral",
             "exposed": "Exposto a ondas de",
             "fetch": "Pista de vento (fetch)",
+            "depth": "Profundidade mínima",
             "notes": "Notas para a IA"
           },
           "data_description": {
@@ -30,6 +31,7 @@
             "offshore": "O vento destas direções sopra da terra para a água.",
             "exposed": "Direções com água aberta, onde as ondas podem crescer.",
             "fetch": "Só para rios e lagos. O SailCast mede a água aberta em cada direção a partir do mapa; preencha este campo só para substituir essa medição por uma única distância.",
+            "depth": "A menor profundidade no seu trajeto de saída, como o canal ou a sua poita, conforme a carta náutica, referida ao nível de redução e negativa onde o fundo fica descoberto na maré baixa. Com o calado do barco e a maré, as horas com pouca água são classificadas como “não recomendado”. Opcional, e só com uma estação de maré.",
             "notes": "Conhecimento local para a IA, usado no briefing e quando você pergunta ao Assist sobre velejar, como quando a brisa marítima entra ou onde o mar fica agitado. Nunca muda uma classificação."
           }
         },
@@ -42,6 +44,7 @@
             "offshore": "Vento terral",
             "exposed": "Exposto a ondas de",
             "fetch": "Pista de vento (fetch)",
+            "depth": "Profundidade mínima",
             "notes": "Notas para a IA"
           },
           "data_description": {
@@ -50,6 +53,7 @@
             "offshore": "O vento destas direções sopra da terra para a água.",
             "exposed": "Direções com água aberta, onde as ondas podem crescer.",
             "fetch": "Só para rios e lagos. O SailCast mede a água aberta em cada direção a partir do mapa; preencha este campo só para substituir essa medição por uma única distância.",
+            "depth": "A menor profundidade no seu trajeto de saída, como o canal ou a sua poita, conforme a carta náutica, referida ao nível de redução e negativa onde o fundo fica descoberto na maré baixa. Com o calado do barco e a maré, as horas com pouca água são classificadas como “não recomendado”. Opcional, e só com uma estação de maré.",
             "notes": "Conhecimento local para a IA, usado no briefing e quando você pergunta ao Assist sobre velejar, como quando a brisa marítima entra ou onde o mar fica agitado. Nunca muda uma classificação."
           }
         },
@@ -96,6 +100,7 @@
         "radius_out_of_range": "Use um raio de 2 a 50 km (cerca de 1 a 30 milhas) para o círculo.",
         "suggestions_unavailable": "Não foi possível buscar fontes próximas. Você pode salvar sem elas e adicioná-las depois, editando o local.",
         "fetch_out_of_range": "Informe uma distância de água aberta entre 0,05 e 100 km (cerca de 0,03 a 60 milhas).",
+        "depth_out_of_range": "Informe uma profundidade entre −10 e 50 m (−33 e 164 pés).",
         "invalid_sensor": "Escolha um sensor para cada leitura ou deixe em branco.",
         "notes_too_long": "Use no máximo 500 caracteres."
       }
@@ -112,11 +117,13 @@
             "name": "Nome",
             "size_class": "Tamanho",
             "length": "Comprimento",
+            "draft": "Calado",
             "lights": "Luzes de navegação"
           },
           "data_description": {
             "name": "Por exemplo, o nome do barco.",
             "size_class": "Cada tamanho tem os próprios limites de segurança para vento, rajadas e ondas.",
+            "draft": "A profundidade que o barco alcança abaixo da superfície da água, com a quilha ou a bolina abaixada. Com a profundidade mínima do local e a maré, as horas com pouca água sob o barco são classificadas como “não recomendado”. Opcional.",
             "lights": "Ative se o barco tem luzes de navegação funcionando. Assim as horas depois que escurece também contam, dentro dos horários do velejador."
           }
         },
@@ -126,11 +133,13 @@
             "name": "Nome",
             "size_class": "Tamanho",
             "length": "Comprimento",
+            "draft": "Calado",
             "lights": "Luzes de navegação"
           },
           "data_description": {
             "name": "Por exemplo, o nome do barco.",
             "size_class": "Cada tamanho tem os próprios limites de segurança para vento, rajadas e ondas.",
+            "draft": "A profundidade que o barco alcança abaixo da superfície da água, com a quilha ou a bolina abaixada. Com a profundidade mínima do local e a maré, as horas com pouca água sob o barco são classificadas como “não recomendado”. Opcional.",
             "lights": "Ative se o barco tem luzes de navegação funcionando. Assim as horas depois que escurece também contam, dentro dos horários do velejador."
           }
         }
@@ -139,7 +148,8 @@
         "name_required": "Informe um nome.",
         "name_too_long": "Use no máximo 40 caracteres.",
         "name_taken": "Já existe outro barco com este nome.",
-        "length_out_of_range": "Informe um comprimento entre 1 e 50 m (3 e 164 pés)."
+        "length_out_of_range": "Informe um comprimento entre 1 e 50 m (3 e 164 pés).",
+        "draft_out_of_range": "Informe um calado entre 0,1 e 10 m (0,3 e 33 pés)."
       }
     },
     "sailor": {
@@ -614,6 +624,7 @@
     "check_again": "O SailCast serve apenas como orientação: confira de novo a previsão e os alertas oficiais antes de sair.",
     "added_by": "Adicionado pelo SailCast ({id})",
     "changed_title": "SailCast: a previsão mudou",
-    "changed": "A previsão para a velejada de {sailor} em {spot} ({date}, das {start} às {end}) piorou. Classificação atual: {level}, pontuação {score}. Confira o SailCast antes de sair."
+    "changed": "A previsão para a velejada de {sailor} em {spot} ({date}, das {start} às {end}) piorou. Classificação atual: {level}, pontuação {score}. Confira o SailCast antes de sair.",
+    "window_found": "{spot} no barco {boat}, {date}. {window}"
   }
 }

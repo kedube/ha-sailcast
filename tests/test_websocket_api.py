@@ -27,11 +27,21 @@ from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 from pytest_homeassistant.typing import MockHAClientWebSocket, WebSocketGenerator
 
 from custom_components.sailcast import ai
+from custom_components.sailcast.accuracy import Accuracy, Score
 from custom_components.sailcast.const import DOMAIN, SIGNAL_UPDATED, SUBENTRY_SAILOR
+from custom_components.sailcast.providers import photon
 from custom_components.sailcast.storage import DATA_STORE, PlannedSail
 from custom_components.sailcast.wind import STOP_AT
 
-from .conftest import HARBOR_POINT, RECORDED, mock_suggestions, mock_wind, set_up
+from .conftest import (
+    HARBOR_POINT,
+    RECORDED,
+    fake_frontend,
+    fixture,
+    mock_suggestions,
+    mock_wind,
+    set_up,
+)
 
 type Send = Callable[..., Awaitable[dict[str, Any]]]
 
@@ -45,7 +55,7 @@ async def mock_http(hass: HomeAssistant) -> Any:
     The panel's module isn't built for tests, so serving it is skipped, and
     the frontend's package isn't installed.
     """
-    hass.config.components.update({"frontend", "panel_custom"})
+    fake_frontend(hass)
     assert await async_setup_component(hass, "http", {})
     hass.http.async_register_static_paths = AsyncMock()  # type: ignore[method-assign]
     return hass.http
@@ -158,6 +168,16 @@ async def test_forecast(
     hour = result["hours"][14]
     assert hour["time"] == "2026-11-02T22:00:00+00:00"
     assert set(hour) >= {"wind", "gust", "models", "rating", "score", "sizes"}
+    # The forecaster's written forecast for the spot's zone, day by day.
+    assert result["forecast_text_provider"] == "nws"
+    assert result["forecast_text_issued"] == "2026-11-02T21:30:00+00:00"
+    assert [period["name"] for period in days[0]["forecast_text"]] == [
+        {"en": "This Afternoon"},
+        {"en": "Tonight"},
+    ]
+    assert [period["name"]["en"] for period in saturday["forecast_text"]] == ["Sat"]
+    assert saturday["forecast_text"][0]["text"]["en"].startswith("Wind ")
+    assert days[6]["forecast_text"] == []
 
 
 async def test_forecast_from_now_on(
@@ -241,6 +261,10 @@ async def test_save_boat(
         "settings/save", kind="boat", name="Dinghy", data=boat | {"length": 60}
     )
     assert long["result"] == {"errors": {"length": "length_out_of_range"}}
+    deep = await send(
+        "settings/save", kind="boat", name="Dinghy", data=boat | {"draft": 12}
+    )
+    assert deep["result"] == {"errors": {"draft": "draft_out_of_range"}}
 
     result = (await send("settings/save", kind="boat", name=" Dinghy ", data=boat))[
         "result"
@@ -248,7 +272,10 @@ async def test_save_boat(
     await hass.async_block_till_done()
     saved = loaded.subentries[result["profile"]]
     # Without the setting, a boat has no navigation lights.
-    assert (saved.title, dict(saved.data)) == ("Dinghy", boat | {"lights": False})
+    assert (saved.title, dict(saved.data)) == (
+        "Dinghy",
+        boat | {"lights": False, "draft": None},
+    )
     assert len(loaded.runtime_data.profiles.boats) == 3
 
     await send(
@@ -256,10 +283,11 @@ async def test_save_boat(
         kind="boat",
         profile=saved.subentry_id,
         name="Dinghy",
-        data=boat | {"lights": True},
+        data=boat | {"lights": True, "draft": 0.9},
     )
     await hass.async_block_till_done()
     assert loaded.runtime_data.profiles.boats[saved.subentry_id].lights is True
+    assert loaded.runtime_data.profiles.boats[saved.subentry_id].draft == 0.9
 
 
 async def test_save_sailor(
@@ -386,6 +414,17 @@ async def test_save_spot(
     )
     assert response["result"] == {"errors": {"radius": "radius_out_of_range"}}
     response = await send(
+        "settings/save", kind="spot", name="Deep", data=data | {"depth": 80}
+    )
+    assert response["result"] == {"errors": {"depth": "depth_out_of_range"}}
+    result = (
+        await send(
+            "settings/save", kind="spot", name="Bar", data=data | {"depth": -0.4}
+        )
+    )["result"]
+    await hass.async_block_till_done()
+    assert loaded.runtime_data.profiles.spots[result["profile"]].depth == -0.4
+    response = await send(
         "settings/save", kind="spot", name="Bad", data=data | {"water_type": "pond"}
     )
     assert response["error"]["code"] == "invalid_format"
@@ -449,7 +488,8 @@ async def test_spot_sources_checked(
             "settings/save", kind="spot", name=f"Fine {number}", data=data | sources
         )
         assert "errors" not in result["result"], sources
-    await hass.async_block_till_done()
+        # Each save reloads SailCast; the next one needs it loaded again.
+        await hass.async_block_till_done()
 
     bad = {
         "tide_station": "x:y",
@@ -573,6 +613,97 @@ async def test_forecast_with_readings(
     )
     assert "wind" in now["adjusted"]
     assert now["visibility_measured"] is True
+    # The airport's report goes on the chart, with where it's from.
+    assert result["measured"] == {
+        "kind": "airport",
+        "station": "KSAN",
+        "wind": [{"time": "2026-11-02T21:51:00+00:00", "value": 8}],
+        "gust": [],
+        "wind_direction": [{"time": "2026-11-02T21:51:00+00:00", "value": 300}],
+    }
+    # The sea breeze dies in the evening, and the land breeze comes round.
+    assert result["trend"] == {"hours": 6, "wind": [7.8, 2.0], "direction": [300, 39]}
+    # A few reports are too few to judge the models by.
+    assert result["accuracy"] is None
+    # Once they've been judged, the panel gets how each did.
+    judged = Accuracy(
+        kind="airport",
+        station="KSAN",
+        start=RECORDED - timedelta(days=14),
+        end=RECORDED,
+        hours=330,
+        made=RECORDED,
+        median=Score(error=1.84, bias=0.42),
+        models={"ecmwf_ifs": Score(error=2.0, bias=-1.06)},
+    )
+    observed.runtime_data.sources.accuracy.async_set_updated_data(
+        {ALEX_RIVER["spot"]: judged}
+    )
+    result = (await send("forecast", **ALEX_RIVER))["result"]
+    assert result["accuracy"]["median"] == {"error": 1.8, "bias": 0.4}
+    assert result["accuracy"]["models"] == {"ecmwf_ifs": {"error": 2.0, "bias": -1.1}}
+    assert (result["accuracy"]["kind"], result["accuracy"]["hours"]) == ("airport", 330)
+
+
+@pytest.mark.usefixtures("loaded")
+async def test_places(
+    hass: HomeAssistant,
+    send: Send,
+    aioclient_mock: AiohttpClientMocker,
+    hass_ws_client: WebSocketGenerator,
+    hass_read_only_access_token: str,
+) -> None:
+    """Places found by name, nearest the pin first, once each; administrators only."""
+    aioclient_mock.get(photon.SEARCH_URL, json=fixture("photon_shelter_island"))
+    result = (
+        await send(
+            "settings/places",
+            query="Shelter Island",
+            latitude=32.715,
+            longitude=-117.18,
+            language="en-GB",
+        )
+    )["result"]
+    assert result == [
+        {
+            "name": "Shelter Island",
+            "detail": "San Diego, California, United States",
+            "latitude": 32.71131,
+            "longitude": -117.23003,
+        },
+        {
+            "name": "Shelter Island Drive",
+            "detail": "San Diego, California, United States",
+            "latitude": 32.71932,
+            "longitude": -117.2207,
+        },
+    ]
+    url = aioclient_mock.mock_calls[-1][1]
+    assert (url.query["q"], url.query["lang"], url.query["lat"]) == (
+        "Shelter Island",
+        "en",
+        "32.72",
+    )
+    # Photon doesn't name places in Swedish, so each keeps its own name.
+    await send(
+        "settings/places",
+        query="Shelter Island",
+        latitude=32.7,
+        longitude=-117.2,
+        language="sv",
+    )
+    assert "lang" not in aioclient_mock.mock_calls[-1][1].query
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(photon.SEARCH_URL, status=503)
+    failed = await send(
+        "settings/places", query="Shelter Island", latitude=32.7, longitude=-117.2
+    )
+    assert failed["error"]["code"] == "unavailable"
+    reader = _sender(await hass_ws_client(hass, hass_read_only_access_token))
+    response = await reader(
+        "settings/places", query="Shelter Island", latitude=32.7, longitude=-117.2
+    )
+    assert response["error"]["code"] == "unauthorized"
 
 
 async def test_shoreline(

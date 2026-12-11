@@ -1,4 +1,4 @@
-"""Tests for the two notification blueprints, run as automations."""
+"""Tests for the notification blueprints, run as automations."""
 
 from __future__ import annotations
 
@@ -166,3 +166,117 @@ async def test_windows_tomorrow_without_a_forecast(
     await hass.async_block_till_done()
     assert sent(notified) == []
     assert "did not match any entities" not in caplog.text
+
+
+async def test_great_window(
+    hass: HomeAssistant, phone: str, notified: AsyncMock
+) -> None:
+    """A window is sent once it reaches the score, for the chosen sailor only."""
+    await use_blueprint(
+        hass, "great_window.yaml", notify_device=phone, score=80, sailor="alex"
+    )
+    for sailor, score, previous in (
+        ("Alex", 85, None),
+        # Already sent when it first reached 80.
+        ("Alex", 88, 82),
+        ("Alex", 81, 70),
+        ("Alex", 75, None),
+        ("Sam", 90, None),
+    ):
+        hass.bus.async_fire(
+            "sailcast_window_found",
+            {
+                "sailor": sailor,
+                "spot": "River",
+                "boat": "Keelboat",
+                "score": score,
+                "previous_score": previous,
+                "message": f"{sailor}: score {score}",
+            },
+        )
+    await hass.async_block_till_done()
+    assert sent(notified) == [
+        ("Great sailing window", "Alex: score 85"),
+        ("Great sailing window", "Alex: score 81"),
+    ]
+
+
+async def test_marine_warning(
+    hass: HomeAssistant, phone: str, loaded: MockConfigEntry, notified: AsyncMock
+) -> None:
+    """Each new warning is sent with when it applies; one that changes isn't."""
+    sensor = "binary_sensor.harbor_marine_warning"
+    assert hass.states.get(sensor) is not None
+    await use_blueprint(
+        hass, "marine_warning.yaml", warning_sensor=sensor, notify_device=phone
+    )
+
+    def warning(event: str, start: str, end: str) -> dict[str, str]:
+        return {
+            "event": event,
+            "start": f"2026-11-0{start}:00-08:00",
+            "end": f"2026-11-0{end}:00-08:00",
+        }
+
+    gale = warning("Gale Warning", "3T15:00", "4T09:00")
+    advisory = warning("Small Craft Advisory", "4T09:00", "4T21:00")
+    for state, warnings in (
+        ("off", []),
+        ("off", [gale]),
+        # The gale lasting longer isn't news; the advisory is.
+        ("on", [gale | {"end": "2026-11-04T12:00:00-08:00"}, advisory]),
+        # While SailCast starts again, nothing is new.
+        ("unavailable", []),
+        ("on", [advisory, warning("Storm Warning", "5T03:00", "5T09:00")]),
+    ):
+        hass.states.async_set(sensor, state, {"zone": "PZZ740", "warnings": warnings})
+        await hass.async_block_till_done()
+    assert sent(notified) == [
+        ("Marine warning", "Gale Warning at Harbor, Tue 15:00 to Wed 09:00"),
+        ("Marine warning", "Small Craft Advisory at Harbor, Wed 09:00 to Wed 21:00"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        # Tuesday's gusts at the harbor build to 16.7 kt at 4 PM.
+        (
+            14,
+            [
+                (
+                    "Strong gusts tomorrow",
+                    "Harbor: gusts to 17 kt around 16:00, and 14 kt or more "
+                    "between 13:00 and 17:00.",
+                )
+            ],
+        ),
+        (20, []),
+    ],
+)
+async def test_gusts_tomorrow(
+    hass: HomeAssistant,
+    phone: str,
+    loaded: MockConfigEntry,
+    notified: AsyncMock,
+    case: tuple[int, list[tuple[str, str]]],
+) -> None:
+    """The evening before, tomorrow's strongest daylight gusts over the mark."""
+    gust, expected = case
+    await use_blueprint(
+        hass,
+        "gusts_tomorrow.yaml",
+        spot="Harbor",
+        sailor="Alex",
+        gust=gust,
+        notify_device=phone,
+    )
+    for action in ("trigger", "turn_off"):
+        await hass.services.async_call(
+            "automation",
+            action,
+            {"entity_id": "automation.gusts_tomorrow"},
+            blocking=True,
+        )
+    await hass.async_block_till_done()
+    assert sent(notified) == expected
