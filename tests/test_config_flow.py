@@ -275,6 +275,27 @@ async def test_source_choices(
     assert zones == ["none", "PZZ740", "PZZ745", "nws"]
 
 
+async def test_model_current_only_on_open_water(
+    hass: HomeAssistant, entry: MockConfigEntry, suggestions: AiohttpClientMocker
+) -> None:
+    """The ocean model's current is a choice on open water, never on a lake."""
+    result = await _add(hass, entry, SUBENTRY_SPOT, SPOT_INPUT)
+    currents = [option["value"] for option in _options(result, "current_station")]
+    assert currents[-1] == "model"
+    assert _suggested(result, "current_station") == "PCT0096_1"
+    await hass.config_entries.subentries.async_configure(
+        result["flow_id"], SOURCES | {"current_station": "model"} | NO_SENSORS
+    )
+    spot = _only(entry, SUBENTRY_SPOT)
+    assert spot.data["current_station"] == "model"
+    result = await _edit(
+        hass, entry, spot.subentry_id, SPOT_INPUT | {"water_type": "lake"}
+    )
+    currents = [option["value"] for option in _options(result, "current_station")]
+    assert "model" not in currents
+    assert _suggested(result, "current_station") == "none"
+
+
 async def test_no_sources(
     hass: HomeAssistant, entry: MockConfigEntry, suggestions: AiohttpClientMocker
 ) -> None:

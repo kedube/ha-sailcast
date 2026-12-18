@@ -99,6 +99,7 @@ from .const import (
     CONF_USER,
     CONF_WATER_TYPE,
     CONF_WORLDTIDES_KEY,
+    CURRENT_MODEL,
     DOMAIN,
     NAME,
     SUBENTRY_BOAT,
@@ -417,9 +418,15 @@ class SpotFlow(ProfileFlow):
             data[CONF_LONGITUDE],
             worldtides=bool(self._get_entry().options.get(CONF_WORLDTIDES_KEY)),
         )
+        current = suggestions.current
+        if data[CONF_WATER_TYPE] not in profiles.OPEN_WATER:
+            # The ocean model has no currents on rivers and lakes.
+            current = [choice for choice in current if choice.id != CURRENT_MODEL]
+            if saved.get(CONF_CURRENT_STATION) == CURRENT_MODEL:
+                saved[CONF_CURRENT_STATION] = None
         choices = {
             CONF_TIDE_STATION: suggestions.tide,
-            CONF_CURRENT_STATION: suggestions.current,
+            CONF_CURRENT_STATION: current,
             CONF_MARINE_ZONE: suggestions.zones,
             CONF_BUOY: suggestions.buoys,
             CONF_AIRPORT: suggestions.airports,

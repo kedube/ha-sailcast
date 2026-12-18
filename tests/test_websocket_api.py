@@ -148,6 +148,8 @@ async def test_forecast(
             "wind_high": 6.2,
             "gust": 14.8,
             "direction": 298,
+            # The harbor has no current station.
+            "current": None,
         }
     ]
     assert saturday["best"] == 0

@@ -153,6 +153,15 @@ def _response(
                 "current": None
                 if hour.current is None
                 else round(hour.current, 2) + 0.0,
+                "current_direction": None
+                if hour.current_direction is None
+                else round(hour.current_direction),
+                "current_source": hour.current_source,
+                # Wind is what a boat feels on the moving water; this is the
+                # wind over the ground, where the current is known.
+                "ground_wind": None
+                if hour.ground_wind is None
+                else round(hour.ground_wind, 1),
                 "warnings": [alert.event for alert in hour.alerts],
                 "ratings": {
                     size.value: outlook.sizes[size][index].level.key

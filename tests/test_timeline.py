@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
 import math
@@ -10,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from custom_components.sailcast.geo import angle_between, relative_wind
 from custom_components.sailcast.limits import Level
 from custom_components.sailcast.nowcast import Strike
 from custom_components.sailcast.profiles import SizeClass, Skill
@@ -18,6 +20,7 @@ from custom_components.sailcast.rating import rate
 from custom_components.sailcast.timeline import (
     Alert,
     Daylight,
+    Hour,
     build,
     daylight,
     localize,
@@ -203,6 +206,139 @@ def test_currents(forecasts: list[open_meteo.Forecast]) -> None:
             assert hour.current_direction == currents.flood_direction
         elif hour.current is not None and hour.current < 0:
             assert hour.current_direction == currents.ebb_direction
+    assert {hour.current_source for hour in hours if hour.current is not None} == {
+        "noaa"
+    }
+
+
+def with_ocean_currents(
+    marine: open_meteo.Marine, speed: float, toward: float
+) -> open_meteo.Marine:
+    """Return marine data with the same ocean current every hour but the first."""
+    count = len(marine.times)
+    return replace(
+        marine,
+        values=dict(marine.values)
+        | {
+            "ocean_current_velocity": (None, *(speed,) * (count - 1)),
+            "ocean_current_direction": (None, *(toward,) * (count - 1)),
+        },
+    )
+
+
+def test_model_currents(
+    forecasts: list[open_meteo.Forecast], marine: list[open_meteo.Marine]
+) -> None:
+    """The ocean model's current is its speed and where it flows: no flood or ebb."""
+    rough = with_ocean_currents(marine[1], 0.6, 135.0)
+    hours = build(
+        forecast=forecasts[1], days=days(BAY_POINT), marine=rough, model_currents=True
+    )
+    known = [hour for hour in hours if hour.current is not None]
+    assert known
+    assert {(hour.current, hour.current_direction) for hour in known} == {(0.6, 135.0)}
+    assert {hour.current_source for hour in known} == {"model"}
+    # Only when the spot picked it.
+    plain = build(forecast=forecasts[1], days=days(BAY_POINT), marine=rough)
+    assert all(hour.current is None for hour in plain)
+
+
+def test_model_currents_need_both_values(
+    forecasts: list[open_meteo.Forecast], marine: list[open_meteo.Marine]
+) -> None:
+    """An hour the model gives no speed or no direction for has no current."""
+    count = len(marine[1].times)
+    gaps = replace(
+        marine[1],
+        values=dict(marine[1].values)
+        | {
+            "ocean_current_velocity": (0.4,) * count,
+            "ocean_current_direction": (None,) * count,
+        },
+    )
+    hours = build(
+        forecast=forecasts[1], days=days(BAY_POINT), marine=gaps, model_currents=True
+    )
+    assert all(hour.current is None for hour in hours)
+    # Marine data recorded before SailCast asked for currents has none.
+    hours = build(
+        forecast=forecasts[1],
+        days=days(BAY_POINT),
+        marine=marine[1],
+        model_currents=True,
+    )
+    assert all(hour.current is None for hour in hours)
+
+
+@pytest.mark.parametrize(
+    ("toward", "felt"),
+    [
+        # A northerly blows toward the south.
+        (180.0, 8.0),
+        (0.0, 12.0),
+        (90.0, math.hypot(10, 2)),
+    ],
+)
+def test_relative_wind(toward: float, felt: float) -> None:
+    """Current with the wind takes from it, against it adds, and across it turns it."""
+    speed, direction = relative_wind(10.0, 0.0, 2.0, toward)
+    assert speed == pytest.approx(felt)
+    if toward == 90.0:
+        # Water flowing east makes a northerly come a little from the east.
+        assert direction == pytest.approx(math.degrees(math.atan2(2, 10)))
+    else:
+        assert angle_between(direction, 0.0) == pytest.approx(0.0, abs=1e-9)
+
+
+def test_relative_wind_in_a_calm() -> None:
+    """Where the current cancels the wind, its direction stays."""
+    assert relative_wind(1.5, 200.0, 1.5, 20.0) == (pytest.approx(0.0), 200.0)
+
+
+def test_wind_on_the_water(forecasts: list[open_meteo.Forecast]) -> None:
+    """The current turns the wind over the ground into the wind on the water."""
+    hours = build(forecast=forecasts[0], days=days(HARBOR_POINT))[:3]
+    start = hours[0].start
+    plain = [
+        replace(
+            hour,
+            wind=12.0,
+            gust=16.0,
+            wind_direction=270.0,
+            wind_models=(11.0, 12.0, None, 13.0),
+        )
+        for hour in hours
+    ]
+    # A westerly blows east: an ebb flowing west is against it, a flood
+    # flowing east is with it, and the last hour has no current.
+    against = replace(plain[0], current=-1.5, current_direction=270.0)
+    along = replace(plain[1], current=1.5, current_direction=90.0)
+    found, _ = localize([against, along, plain[2]], now=start)
+    assert found[0].wind == pytest.approx(13.5)
+    assert found[0].gust == pytest.approx(17.5)
+    assert found[0].wind_direction == pytest.approx(270.0)
+    assert found[0].wind_models == pytest.approx((12.5, 13.5, None, 14.5))
+    assert (found[0].ground_wind, found[0].ground_gust) == (12.0, 16.0)
+    assert found[1].wind == pytest.approx(10.5)
+    assert found[1].gust == pytest.approx(14.5)
+    assert found[2].wind == 12.0
+    assert found[2].ground_wind is None
+
+
+def test_gusts_stay_above_the_wind_on_the_water() -> None:
+    """In a near calm, a current can't drop the gusts below the wind."""
+    hour = Hour(
+        start=datetime(2026, 11, 2, 20, tzinfo=UTC),
+        daylight=True,
+        wind=1.0,
+        gust=3.0,
+        wind_direction=0.0,
+        current=2.5,
+        current_direction=180.0,
+        current_source="noaa",
+    )
+    (found,), _ = localize([hour], now=hour.start)
+    assert found.gust >= found.wind
 
 
 def test_alerts_apply_from_onset_to_end(

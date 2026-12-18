@@ -13,10 +13,8 @@ from dataclasses import dataclass, field
 import math
 from typing import Any, Final
 
-from .geo import angle_between, compass_point
+from .geo import compass_point
 from .limits import (
-    AGAINST_CURRENT_MIN_PERIOD,
-    AGAINST_CURRENT_MODIFIER,
     BOAT_LIMITS,
     DEPTH_MARGIN,
     FOOT,
@@ -27,18 +25,13 @@ from .limits import (
 )
 from .profiles import SizeClass, Skill, Spot
 from .providers import TideEvent
-from .summary import Summary, summarize
+from .summary import Summary, against_current, flow, summarize
 from .timeline import HOUR, Daylight, Hour
 
 LIGHT_AIR: Final = 5.0
 GUSTY_SPREAD: Final = 8.0
 NEAR_LIMIT: Final = 2.0
 REEF_MARGIN: Final = 3.0
-# Wind against current that's worth a mention: current of this much (kt), or
-# less where the rating already counts it, in short waves.
-AGAINST_CURRENT: Final = 0.8
-AGAINST_CURRENT_WIND: Final = 10.0
-AGAINST_CURRENT_ANGLE: Final = 120.0
 # Current a boat may not make headway against: at least this share of the
 # speed it's likely to sail at, and at least this much (kt). In light air a
 # boat sails at about half the wind's speed, and never faster than its hull
@@ -196,19 +189,19 @@ def _water(
     if summary.waves is not None:
         waves = {"low": summary.waves[0], "high": summary.waves[1]}
         advice.append(Advice("waves", "waves", waves))
-    against = [hour for hour in hours if _against_current(hour)]
-    for stretch in _stretches(against, key=_flow):
-        values = {"flow": _flow(stretch[0]), **_span(stretch)}
+    against = [hour for hour in hours if against_current(hour)]
+    for stretch in _stretches(against, key=flow):
+        values = {"flow": flow(stretch[0]), **_span(stretch)}
         advice.append(Advice("against_current", "current", values, True))
     if length is not None:
         strong = [hour for hour in hours if _outruns(hour, length)]
-        for stretch in _stretches(strong, key=_flow):
+        for stretch in _stretches(strong, key=flow):
             strongest = max(abs(hour.current or 0) for hour in stretch)
             advice.append(
                 Advice(
                     "strong_current",
                     "current",
-                    {"flow": _flow(stretch[0]), "current": strongest, **_span(stretch)},
+                    {"flow": flow(stretch[0]), "current": strongest, **_span(stretch)},
                     True,
                 )
             )
@@ -280,11 +273,6 @@ def _stretches(
     return runs
 
 
-def _flow(hour: Hour) -> str:
-    """Return whether the current is on the flood or the ebb."""
-    return "flood" if (hour.current or 0) > 0 else "ebb"
-
-
 def likely_speed(length: float, wind: float) -> float:
     """Return about how fast a boat of a length (m) sails in a wind (kt), in kt."""
     hull = HULL_SPEED * math.sqrt(WATERLINE * length / FOOT)
@@ -298,19 +286,4 @@ def _outruns(hour: Hour, length: float) -> bool:
     current = abs(hour.current)
     return current >= max(
         STRONG_CURRENT, HEADWAY_SHARE * likely_speed(length, hour.wind)
-    )
-
-
-def _against_current(hour: Hour) -> bool:
-    """Return whether the wind blows hard against a strong current."""
-    if hour.current is None or hour.current_direction is None:
-        return False
-    downwind = (hour.wind_direction + 180) % 360
-    # The rating's own threshold, which is lower in short waves.
-    period = max(AGAINST_CURRENT_MIN_PERIOD, hour.wave_period or 0)
-    rated = AGAINST_CURRENT_MODIFIER * period
-    return (
-        abs(hour.current) >= min(AGAINST_CURRENT, rated)
-        and hour.wind >= AGAINST_CURRENT_WIND
-        and angle_between(downwind, hour.current_direction) >= AGAINST_CURRENT_ANGLE
     )

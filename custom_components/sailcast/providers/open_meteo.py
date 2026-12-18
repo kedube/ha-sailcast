@@ -11,7 +11,9 @@ place; an airport's comes from land. The ECMWF ensemble's spread comes from
 its ensemble mean, which costs one variable. The wind map's grid is one
 request for all its points, from Open-Meteo's best model for the place and
 the cell nearest each point, with no past hours. The ocean model's sea level,
-which includes the tide, stands in for tide predictions where a spot has none.
+which includes the tide, stands in for tide predictions where a spot has none,
+and its currents, which include the tide's, for current predictions. Marine
+speeds are asked for in knots, which only changes the currents'.
 What each model forecast a day ahead for the past two weeks, from the
 Previous Runs API, goes with what was measured, to show how they did.
 """
@@ -63,6 +65,14 @@ MARINE_VARIABLES: Final = (
     "wave_period",
     "wave_direction",
     "sea_surface_temperature",
+    # From an ocean model of about 8 km, with the tide's currents: the
+    # direction is where the water flows to. It reads low in channels, bay
+    # entrances and harbors, where it can't see how the land squeezes the
+    # flow: in late 2026 it gave a third to half of NOAA's predicted peaks in
+    # The Race and at the Golden Gate, and a tenth at San Diego Bay's
+    # entrance, though its turns came at about the right times.
+    "ocean_current_velocity",
+    "ocean_current_direction",
 )
 WIND_VARIABLES: Final = ("wind_speed_10m", "wind_direction_10m", "wind_gusts_10m")
 # What buoys and airports read, for comparing with the forecast there.
@@ -269,7 +279,8 @@ async def async_get_marine(
     payload = await fetch_json(
         session,
         MARINE_URL,
-        _params(points, MARINE_VARIABLES) | {"cell_selection": "sea"},
+        _params(points, MARINE_VARIABLES)
+        | {"cell_selection": "sea", "wind_speed_unit": "kn"},
     )
     return parse_marine(payload, len(points))
 

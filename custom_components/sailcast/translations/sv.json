@@ -69,7 +69,7 @@
           },
           "data_description": {
             "tide_station": "För tidvattenhöjder, högvatten och lågvatten. Havsmodellens tidvatten är ungefärligt och slår ofta fel med en timme eller mer nära kusten, så det finns bara med som ett val för hand när inget annat täcker platsen.",
-            "current_station": "För regeln om vind mot ström. Välj en bara om den ligger nära där du seglar.",
+            "current_station": "För regeln om vind mot ström, rådet om stark ström och vinden på vattnet. Välj en station bara om den ligger nära där du seglar. Vid öppen kust eller i en vik kan du också välja havsmodellens ström vid markeringen, men den är ungefärlig: nära kusten visar den ofta hälften eller mindre av den verkliga strömmen, så välj den bara där ingen station täcker platsen.",
             "marine_zone": "Officiella varningar, till exempel Small Craft Advisory, kommer härifrån. På en sjö utan havsområde väljer du varningarna från National Weather Service vid markeringen.",
             "buoy": "Mätvärden för vind, vågor och vattentemperatur från en boj eller kuststation. Varje mätvärde räknas medan det är färskt och justerar de närmaste timmarna.",
             "airport": "Väderrapporter varje timme med vind, sikt och lufttemperatur. Om du kan välja, ta en nära vattnet."
@@ -618,6 +618,11 @@
     "forecast_for": "SailCast-prognos för {sailor} med {boat}, gjord {date} kl. {time}.",
     "score": "Poäng {score} ({band}).",
     "waves": "Vågor {waves}.",
+    "current_flood": "Ström: flodström upp till {speed} knop.",
+    "current_ebb": "Ström: ebbström upp till {speed} knop.",
+    "current_model": "Ström: upp till {speed} knop åt {direction}, från havsmodellen, som är ungefärlig.",
+    "current_slack": "Stillvatten kl. {time}.",
+    "current_against": "Vind mot strömmen: räkna med brantare och krabbare sjö.",
     "high_tide": "Högvatten kl. {time}.",
     "low_tide": "Lågvatten kl. {time}.",
     "sunset": "Solnedgång kl. {time}.",

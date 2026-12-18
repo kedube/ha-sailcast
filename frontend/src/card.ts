@@ -13,7 +13,7 @@ import { band, Formatter, localTime } from "./format";
 import { arrow, ring } from "./glyphs";
 import { loadLanguage, localize } from "./localize";
 import { styles } from "./styles";
-import { compass, reasonsText, type Translate } from "./text";
+import { compass, currentFact, reasonsText, type Translate } from "./text";
 import { PALETTES, THEME_VARIABLES } from "./theme";
 import type { Day, Forecast, HomeAssistant, Preferences, SailCastConfig, SizeClass } from "./types";
 
@@ -241,6 +241,7 @@ export class SailCastCardView extends LitElement {
                         ? html` · ${t("week.gusts", { gust: fmt.number(next.window.gust) })}`
                         : nothing
                     }
+                    ${next.window.current ? ` · ${currentFact(fmt, t, next.window.current)}` : nothing}
                   </div>`
               : html`<div class="strong">${t("week.no_window")}</div>`
           }

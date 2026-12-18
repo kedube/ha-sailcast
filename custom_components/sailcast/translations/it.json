@@ -69,7 +69,7 @@
           },
           "data_description": {
             "tide_station": "Per altezze di marea, alte e basse maree. La marea del modello oceanico è approssimativa, spesso sbagliata di un'ora o più vicino alla costa, quindi è disponibile solo come scelta manuale quando nessun'altra fonte copre la zona.",
-            "current_station": "Per la regola del vento contro corrente. Sceglila solo se è vicina a dove navighi.",
+            "current_station": "Per la regola del vento contro corrente, il consiglio sulla corrente forte e il vento sull'acqua. Scegli una stazione solo se è vicina a dove navighi. In costa aperta o in una baia puoi anche scegliere la corrente del modello oceanico al segnaposto, ma è approssimativa: vicino alla costa spesso indica la metà o meno della corrente reale, quindi sceglila solo dove nessuna stazione copre la zona.",
             "marine_zone": "Da qui arrivano gli avvisi ufficiali, come uno Small Craft Advisory. Su un lago senza zona marina, scegli gli avvisi del National Weather Service al segnaposto.",
             "buoy": "Rilevazioni di vento, onde e temperatura dell'acqua da una boa o da una stazione costiera. Ogni rilevazione vale finché è recente e corregge le ore successive.",
             "airport": "Bollettini orari di vento, visibilità e temperatura dell'aria. Se puoi scegliere, prendine uno vicino all'acqua."
@@ -618,6 +618,11 @@
     "forecast_for": "Previsione SailCast per {sailor} a bordo di {boat}, elaborata {date} alle {time}.",
     "score": "Punteggio {score} ({band}).",
     "waves": "Onde {waves}.",
+    "current_flood": "Corrente: flusso fino a {speed} kn.",
+    "current_ebb": "Corrente: riflusso fino a {speed} kn.",
+    "current_model": "Corrente: fino a {speed} kn verso {direction}, secondo il modello oceanico, che è approssimativo.",
+    "current_slack": "Stanca alle {time}.",
+    "current_against": "Vento contro la corrente: aspettati un mare corto più ripido.",
     "high_tide": "Alta marea alle {time}.",
     "low_tide": "Bassa marea alle {time}.",
     "sunset": "Tramonto alle {time}.",

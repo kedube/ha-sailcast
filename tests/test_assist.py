@@ -201,6 +201,22 @@ async def test_day(
         "reasons": [{"reason": "waves", "height": 1.0}],
     }
 
+    # At the bay, each hour gives the station's current, and each window its
+    # strongest flow.
+    result = await call(
+        hass,
+        "sailcast_day",
+        {"date": "2026-11-07", "spot": "Bay"},
+        hass_admin_user.id,
+    )
+    day = result.data["forecast"]
+    assert isinstance(day, dict)
+    assert {hour["current_flow"] for hour in day["hours"]} <= {"flood", "ebb"}
+    assert all(isinstance(hour["current"], float) for hour in day["hours"])
+    assert all(
+        window["current"]["flow"] in ("flood", "ebb") for window in day["windows"]
+    )
+
     # Without a spot, it's the one the person asking picked in the panel.
     hass.data[DATA_STORE].set_preferences(hass_admin_user.id, {"spot": "spot_bay"})
     result = await call(

@@ -63,6 +63,8 @@ The AI briefing isn't in these files. The AI provider writes it in the reader's 
 | high tide / low tide | Hochwasser / Niedrigwasser |
 | flood / ebb / slack (tidal current) | Flutstrom / Ebbstrom / Stauwasser |
 | wind against the flood or ebb | Wind gegen den Flut- oder Ebbstrom |
+| wind on the water / over the ground (the wind a boat feels on moving water, and the forecast before that) | Wind auf dem Wasser / über Grund |
+| current (ocean model, rough) | Strömung (Ozeanmodell, grob) |
 | chart datum | Seekartennull |
 | mean sea level | mittlerer Meeresspiegel |
 | buoy | Boje |
@@ -134,6 +136,8 @@ Home Assistant's own names, as its German translation has them:
 | high tide / low tide | pleine mer / basse mer |
 | flood / ebb / slack (tidal current) | flot / jusant / étale |
 | wind against the flood or ebb | vent contre le flot ou le jusant |
+| wind on the water / over the ground (the wind a boat feels on moving water, and the forecast before that) | vent sur l'eau / par rapport au fond |
+| current (ocean model, rough) | courant (modèle océanique, approximatif) |
 | chart datum | zéro hydrographique |
 | mean sea level | niveau moyen de la mer |
 | buoy | bouée |
@@ -205,6 +209,8 @@ Home Assistant's own names, as its French translation has them:
 | high tide / low tide | hoogwater / laagwater |
 | flood / ebb / slack (tidal current) | vloed / eb / kentering |
 | wind against the flood or ebb | wind tegen de vloed of de eb |
+| wind on the water / over the ground (the wind a boat feels on moving water, and the forecast before that) | wind op het water / over de grond |
+| current (ocean model, rough) | stroom (oceaanmodel, ruwe schatting) |
 | chart datum | kaartnul |
 | mean sea level | gemiddeld zeeniveau |
 | buoy | boei |
@@ -276,6 +282,8 @@ Home Assistant's own names, as its Dutch translation has them:
 | high tide / low tide | pleamar / bajamar |
 | flood / ebb / slack (tidal current) | creciente / vaciante / repunte |
 | wind against the flood or ebb | viento contra la creciente o la vaciante |
+| wind on the water / over the ground (the wind a boat feels on moving water, and the forecast before that) | viento sobre el agua / respecto al fondo |
+| current (ocean model, rough) | corriente (modelo oceánico, aproximada) |
 | chart datum | cero hidrográfico |
 | mean sea level | nivel medio del mar |
 | buoy | boya |
@@ -347,6 +355,8 @@ Home Assistant's own names, as its Spanish translation has them:
 | high tide / low tide | 高潮 / 低潮 |
 | flood / ebb / slack (tidal current) | 涨潮流 / 落潮流 / 憩流 |
 | wind against the flood or ebb | 风与涨潮流或落潮流相逆 |
+| wind on the water / over the ground (the wind a boat feels on moving water, and the forecast before that) | 相对水面的风 / 相对地面 |
+| current (ocean model, rough) | 潮流（海洋模型，粗略值） |
 | chart datum | 海图基准面 |
 | mean sea level | 平均海平面 |
 | buoy | 浮标 |
@@ -418,6 +428,8 @@ Home Assistant's own names, as its Simplified Chinese translation has them:
 | high tide / low tide | alta marea / bassa marea |
 | flood / ebb / slack (tidal current) | flusso / riflusso / stanca |
 | wind against the flood or ebb | vento contro il flusso o il riflusso |
+| wind on the water / over the ground (the wind a boat feels on moving water, and the forecast before that) | vento sull'acqua / rispetto al fondo |
+| current (ocean model, rough) | corrente (modello oceanico, approssimativa) |
 | chart datum | zero idrografico |
 | mean sea level | livello medio del mare |
 | buoy | boa |
@@ -489,6 +501,8 @@ Home Assistant's own names, as its Italian translation has them:
 | high tide / low tide | wysoka woda / niska woda |
 | flood / ebb / slack (tidal current) | przypływ / odpływ / zastój |
 | wind against the flood or ebb | wiatr przeciwko przypływowi lub odpływowi |
+| wind on the water / over the ground (the wind a boat feels on moving water, and the forecast before that) | wiatr względem wody / względem dna |
+| current (ocean model, rough) | prąd (model oceaniczny, przybliżony) |
 | chart datum | poziom odniesienia mapy |
 | mean sea level | średni poziom morza |
 | buoy | boja |
@@ -560,6 +574,8 @@ Home Assistant's own names, as its Polish translation has them:
 | high tide / low tide | högvatten / lågvatten |
 | flood / ebb / slack (tidal current) | flodström / ebbström / stillvatten |
 | wind against the flood or ebb | vind mot flod- eller ebbström |
+| wind on the water / over the ground (the wind a boat feels on moving water, and the forecast before that) | vind på vattnet / över grund |
+| current (ocean model, rough) | ström (havsmodellen, ungefärlig) |
 | chart datum | sjökortets nollnivå |
 | mean sea level | medelvattenstånd |
 | buoy | boj |
@@ -631,6 +647,8 @@ Home Assistant's own names, as its Swedish translation has them:
 | high tide / low tide | полная вода / малая вода |
 | flood / ebb / slack (tidal current) | приливное течение / отливное течение / стояние |
 | wind against the flood or ebb | ветер против приливного или отливного течения |
+| wind on the water / over the ground (the wind a boat feels on moving water, and the forecast before that) | ветер относительно воды / относительно грунта |
+| current (ocean model, rough) | течение (океанская модель, приблизительно) |
 | chart datum | нуль глубин |
 | mean sea level | средний уровень моря |
 | buoy | буй |
@@ -702,6 +720,8 @@ Home Assistant's own names, as its Russian translation has them:
 | high tide / low tide | vysoká voda / nízká voda |
 | flood / ebb / slack (tidal current) | přílivový proud / odlivový proud / stojatá voda |
 | wind against the flood or ebb | vítr proti přílivovému nebo odlivovému proudu |
+| wind on the water / over the ground (the wind a boat feels on moving water, and the forecast before that) | vítr vůči vodě / vůči dnu |
+| current (ocean model, rough) | proud (oceánský model, přibližný) |
 | chart datum | nula map |
 | mean sea level | střední hladina moře |
 | buoy | bóje |
@@ -773,6 +793,8 @@ Home Assistant's own names, as its Czech translation has them:
 | high tide / low tide | maré alta / maré baixa |
 | flood / ebb / slack (tidal current) | enchente / vazante / estofo |
 | wind against the flood or ebb | vento contra a enchente ou a vazante |
+| wind on the water / over the ground (the wind a boat feels on moving water, and the forecast before that) | vento em relação à água / em relação ao fundo |
+| current (ocean model, rough) | corrente (modelo oceânico, aproximada) |
 | chart datum | nível de redução |
 | mean sea level | nível médio do mar |
 | buoy | boia |

@@ -60,6 +60,35 @@ def test_marine() -> None:
     assert marine[0].values["wave_height"][40] is not None
 
 
+async def test_marine_currents_in_knots(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """The ocean model's currents come with the waves, in knots, flowing toward."""
+    aioclient_mock.get(
+        open_meteo.MARINE_URL,
+        params={
+            "hourly": ",".join(open_meteo.MARINE_VARIABLES),
+            "wind_speed_unit": "kn",
+            "cell_selection": "sea",
+        },
+        json={
+            "hourly": {
+                "time": [1_793_620_800, 1_793_624_400],
+                "wave_height": [0.4, 0.5],
+                "ocean_current_velocity": [1.2, None],
+                "ocean_current_direction": [92, 288],
+            }
+        },
+    )
+    (marine,) = await open_meteo.async_get_marine(
+        async_get_clientsession(hass), [BAY_POINT]
+    )
+    assert marine.values["ocean_current_velocity"] == (1.2, None)
+    assert marine.values["ocean_current_direction"] == (92, 288)
+    # Six variables still count as one call a place.
+    assert open_meteo.marine_calls(1) == 1
+
+
 def test_open_meteo_calls() -> None:
     """Calls are counted the way Open-Meteo counts them."""
     # 8 variables from 4 models over 9 days: 3.2 calls a place.

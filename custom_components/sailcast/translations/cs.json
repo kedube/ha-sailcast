@@ -69,7 +69,7 @@
           },
           "data_description": {
             "tide_station": "Pro výšky hladiny a časy vysoké a nízké vody. Příliv a odliv z oceánského modelu jsou jen přibližné, u pobřeží často posunuté o hodinu i víc, proto je model k dispozici jen k ručnímu výběru, když místo nepokrývá nic jiného.",
-            "current_station": "Pro pravidlo větru proti proudu. Vyberte ji, jen pokud je blízko místa, kde plujete.",
+            "current_station": "Pro pravidlo větru proti proudu, rady při silném proudu a vítr vůči vodě. Stanici vyberte, jen pokud je blízko místa, kde plujete. Na otevřeném pobřeží nebo v zátoce můžete vybrat také proud z oceánského modelu v místě špendlíku, ten je ale jen přibližný: u pobřeží často ukazuje polovinu skutečného proudu nebo méně, proto ho vybírejte jen tam, kde místo nepokrývá žádná stanice.",
             "marine_zone": "Odtud přicházejí oficiální výstrahy, například Small Craft Advisory. Na jezeře bez mořské oblasti vyberte výstrahy National Weather Service pro polohu špendlíku.",
             "buoy": "Měření větru, vln a teploty vody z bóje nebo pobřežní stanice. Každé měření platí, dokud je čerstvé, a mírně posune několik následujících hodin.",
             "airport": "Hodinové zprávy o větru, viditelnosti a teplotě vzduchu. Máte-li na výběr, zvolte letiště blízko vody."
@@ -618,6 +618,11 @@
     "forecast_for": "{sailor} na lodi {boat}: předpověď SailCast vytvořená {date}, {time}.",
     "score": "Skóre {score} ({band}).",
     "waves": "Vlny {waves}.",
+    "current_flood": "Přílivový proud až {speed} kn.",
+    "current_ebb": "Odlivový proud až {speed} kn.",
+    "current_model": "Proud až {speed} kn směrem na {direction}, podle oceánského modelu, který je jen přibližný.",
+    "current_slack": "Stojatá voda {time}.",
+    "current_against": "Vítr proti proudu: počítejte se strmějšími krátkými vlnami.",
     "high_tide": "Vysoká voda {time}.",
     "low_tide": "Nízká voda {time}.",
     "sunset": "Západ slunce {time}.",

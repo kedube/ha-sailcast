@@ -10,6 +10,7 @@ from homeassistant.util.unit_system import METRIC_SYSTEM, US_CUSTOMARY_SYSTEM
 import pytest
 
 from custom_components.sailcast.limits import Level
+from custom_components.sailcast.summary import CurrentSummary
 from custom_components.sailcast.wording import Wording
 
 # Saturday, November 7, 1:00 PM and 4:53 PM in San Diego.
@@ -38,6 +39,36 @@ async def test_english(hass: HomeAssistant) -> None:
     assert wording.band(81) == "great"
     assert wording.level(Level.NOT_RECOMMENDED) == "not recommended"
     assert wording.join(["One.", "Two."]) == "One. Two."
+
+
+async def test_current(hass: HomeAssistant) -> None:
+    """A window's current: its flow, slack waters and wind against it."""
+    wording = await Wording.async_load(hass, "en")
+    ebb = CurrentSummary(
+        source="noaa",
+        flow="ebb",
+        strongest=1.36,
+        direction=265.0,
+        turns=(SUNSET,),
+        against=True,
+    )
+    assert wording.current(ebb) == [
+        "Current: ebb up to 1.4 kt.",
+        "Slack water 4:53 PM.",
+        "Wind against the current: expect steeper chop.",
+    ]
+    model = CurrentSummary(
+        source="model",
+        flow="current",
+        strongest=0.5,
+        direction=135.0,
+        turns=(),
+        against=False,
+    )
+    assert wording.current(model) == [
+        "Current: up to 0.5 kt toward SE, from the ocean model, which is rough."
+    ]
+    assert wording.current(None) == []
 
 
 async def test_units_follow_home_assistant(hass: HomeAssistant) -> None:

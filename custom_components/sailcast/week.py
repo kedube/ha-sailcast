@@ -28,9 +28,17 @@ from .outlook import (
 )
 from .profiles import SizeClass
 from .providers import HISTORY
+from .providers.noaa_coops import CurrentEvent
 from .rating import Rating
 from .scoring import Slot, Window, best_window, confidence, day_score, steady_level
-from .summary import Summary, hours_between, summarize
+from .summary import (
+    CurrentSummary,
+    Summary,
+    against_current,
+    hours_between,
+    summarize,
+    summarize_current,
+)
 from .timeline import HOUR, Hour
 
 # How far ahead the wind's trend looks.
@@ -82,7 +90,10 @@ def week(
                 "score": day_score(slots, windows),
                 "confidence": agreement[0] if agreement else None,
                 "spread": agreement[1] if agreement else None,
-                "windows": [_window(window, hours) for window in windows],
+                "windows": [
+                    _window(window, hours, conditions.current_events)
+                    for window in windows
+                ],
                 "best": windows.index(best) if best else None,
                 "sizes": {
                     size.value: _size(
@@ -194,7 +205,13 @@ def _hour(item: HourOutlook, sizes: dict[str, str]) -> dict[str, Any]:
         "tide_height": hour.tide_height,
         "tide_rising": hour.tide_rising,
         "current": hour.current,
-        "current_direction": hour.current_direction,
+        "current_direction": _round(hour.current_direction),
+        "current_source": hour.current_source,
+        # Whether the wind blows hard against a strong current (the advice's
+        # test), and the wind and gusts over the ground, before the current.
+        "against_current": against_current(hour),
+        "ground_wind": hour.ground_wind,
+        "ground_gust": hour.ground_gust,
         "rating": rating.level.key,
         "reasons": [reason.as_dict() for reason in rating.reasons],
         "score": item.score,
@@ -273,8 +290,11 @@ def _trend(hours: Sequence[Hour], now: datetime) -> dict[str, Any] | None:
     }
 
 
-def _window(window: Window, hours: Sequence[Hour]) -> dict[str, Any]:
-    summary = summarize(hours_between(hours, window.start, window.end))
+def _window(
+    window: Window, hours: Sequence[Hour], events: Sequence[CurrentEvent]
+) -> dict[str, Any]:
+    during = hours_between(hours, window.start, window.end)
+    summary = summarize(during)
     return {
         "start": window.start.isoformat(),
         "end": window.end.isoformat(),
@@ -284,6 +304,23 @@ def _window(window: Window, hours: Sequence[Hour]) -> dict[str, Any]:
         "wind_high": summary.wind_high if summary else None,
         "gust": summary.gust if summary else None,
         "direction": _round(summary.direction) if summary else None,
+        "current": current_dict(
+            summarize_current(during, events, window.start, window.end)
+        ),
+    }
+
+
+def current_dict(current: CurrentSummary | None) -> dict[str, Any] | None:
+    """Return the current over some hours as the panel and the AI take it."""
+    if current is None:
+        return None
+    return {
+        "source": current.source,
+        "flow": current.flow,
+        "strongest": round(current.strongest, 2),
+        "direction": _round(current.direction),
+        "turns": [turn.isoformat() for turn in current.turns],
+        "against": current.against,
     }
 
 

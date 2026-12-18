@@ -329,7 +329,8 @@ def day_hours(
                     "air_temperature": units.temperature(hour["temperature"]),
                     "rain_chance": hour["rain_chance"],
                     "boats": [],
-                },
+                }
+                | _hour_current(hour),
             )
             warned.update(hour["warnings"])
             rating: dict[str, Any] = {
@@ -375,6 +376,29 @@ def day_hours(
     }
 
 
+def _hour_current(hour: Mapping[str, Any]) -> dict[str, Any]:
+    """Return an hour's current, and its wind over the ground where that differs.
+
+    Wind and gusts are what a boat feels on the moving water.
+    """
+    if hour["current"] is None:
+        return {}
+    speed = round(abs(hour["current"]), 1)
+    found: dict[str, Any] = (
+        {"current": speed, "current_toward": _compass(hour["current_direction"])}
+        if hour["current_source"] == "model"
+        else {
+            "current": speed,
+            "current_flow": "flood" if hour["current"] > 0 else "ebb",
+        }
+    )
+    if (ground := hour["ground_wind"]) is not None and round(ground) != round(
+        hour["wind"]
+    ):
+        found["wind_over_ground"] = round(ground)
+    return found
+
+
 def spans(hours: Sequence[Mapping[str, Any]], units: Units) -> list[dict[str, Any]]:
     """Return hours' ratings as spans of the same rating, with why for the others."""
     found: list[dict[str, Any]] = []
@@ -413,6 +437,23 @@ def _window(
         found["gusts"] = round(window["gust"])
     if window["direction"] is not None:
         found["wind_from"] = compass_point(window["direction"]).upper()
+    if current := window.get("current"):
+        found["current"] = _current(current, units)
+    return found
+
+
+def _current(current: Mapping[str, Any], units: Units) -> dict[str, Any]:
+    """Return a window's current: its strongest flow, slack and wind against it."""
+    found: dict[str, Any] = {"strongest": round(current["strongest"], 1)}
+    if current["source"] == "model":
+        found["toward"] = _compass(current["direction"])
+        found["source"] = "ocean model, rough: often reads low near the coast"
+    else:
+        found["flow"] = current["flow"]
+    if current["turns"]:
+        found["slack"] = [units.clock(turn) for turn in current["turns"]]
+    if current["against"]:
+        found["wind_against_current"] = True
     return found
 
 
@@ -499,6 +540,7 @@ class Units:
         )
         self.names = {
             "wind": "kt",
+            "current": "kt",
             "height": "ft" if self.feet else "m",
             "temperature": "°F" if self.fahrenheit else "°C",
             "visibility": "nautical miles",

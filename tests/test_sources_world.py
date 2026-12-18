@@ -117,6 +117,10 @@ async def test_uk_pin_with_a_key(
     found = await async_suggest(hass, *SOLENT_POINT, worldtides=True)
     assert [choice.id for choice in found.tide] == ["worldtides", "model"]
     assert suggested("tide_station", found.tide) == "worldtides"
+    # No NOAA current station is near, so only the ocean model's rough
+    # currents are there, and they're never suggested.
+    assert [choice.id for choice in found.current] == ["model"]
+    assert suggested("current_station", found.current) is None
     without = await async_suggest(hass, *SOLENT_POINT)
     assert suggested("tide_station", without.tide) is None
     assert suggested("marine_zone", found.zones) == "meteoalarm"
@@ -329,7 +333,8 @@ async def test_current_bin_nearest_the_surface(
     )
     mock_suggestions(aioclient_mock)
     found = await async_suggest(hass, *BAY_POINT)
-    assert [choice.id for choice in found.current] == ["XYZ0001_3"]
+    # The ocean model's rough currents come last, everywhere.
+    assert [choice.id for choice in found.current] == ["XYZ0001_3", "model"]
     # A list without depths keeps the lowest-numbered bin.
     plain = [
         Station(f"XYZ0001_{currbin}", "A made-up channel", 0.0, 0.0)

@@ -69,7 +69,7 @@
           },
           "data_description": {
             "tide_station": "Para as alturas da maré e os horários de maré alta e baixa. A maré do modelo oceânico é aproximada e, perto da costa, costuma errar em uma hora ou mais, por isso ela só aparece para você escolher manualmente quando nenhuma outra fonte cobre o local.",
-            "current_station": "Para a regra de vento contra a corrente. Escolha uma só se ela estiver perto de onde você veleja.",
+            "current_station": "Para a regra de vento contra a corrente, a recomendação sobre corrente forte e o vento em relação à água. Escolha uma estação só se ela estiver perto de onde você veleja. Na costa aberta ou em uma baía, você também pode escolher a corrente do modelo oceânico no marcador, mas ela é apenas aproximada: perto da costa, costuma indicar metade ou menos da corrente real, então escolha-a só onde nenhuma estação cobrir o local.",
             "marine_zone": "Os alertas oficiais, como um Small Craft Advisory, vêm daqui. Em um lago sem área marítima, escolha os alertas do National Weather Service para o marcador.",
             "buoy": "Leituras de vento, ondas e temperatura da água de uma boia ou estação costeira. Cada leitura vale enquanto está recente e ajusta as próximas horas.",
             "airport": "Boletins de hora em hora com vento, visibilidade e temperatura do ar. Se houver opção, escolha um perto da água."
@@ -618,6 +618,11 @@
     "forecast_for": "Previsão do SailCast para {sailor} no barco {boat}, feita {date}, às {time}.",
     "score": "Pontuação {score} ({band}).",
     "waves": "Ondas de {waves}.",
+    "current_flood": "Corrente: enchente de até {speed} nós.",
+    "current_ebb": "Corrente: vazante de até {speed} nós.",
+    "current_model": "Corrente: até {speed} nós na direção {direction}, segundo o modelo oceânico, que é apenas aproximado.",
+    "current_slack": "Estofo às {time}.",
+    "current_against": "Vento contra a corrente: espere mar mais picado, com ondas mais íngremes.",
     "high_tide": "Maré alta às {time}.",
     "low_tide": "Maré baixa às {time}.",
     "sunset": "Pôr do sol às {time}.",

@@ -2,7 +2,7 @@
 
 The panel shows them under each day and for each window, the advice is built
 from them, and calendar events describe a window with them. Values are in the
-timeline's units: knots for wind, meters and °C for the rest.
+timeline's units: knots for wind and current, meters and °C for the rest.
 """
 
 from __future__ import annotations
@@ -12,14 +12,26 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 import statistics
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
-from .geo import mean_direction
+from .geo import angle_between, mean_direction
+from .limits import AGAINST_CURRENT_MIN_PERIOD, AGAINST_CURRENT_MODIFIER
 from .timeline import HOUR, Hour
+
+if TYPE_CHECKING:
+    from .providers.noaa_coops import CurrentEvent
 
 # The wind is building or easing when the last third of the hours averages
 # this much (kt) more or less than the first third.
 TREND_CHANGE: Final = 2.0
+# Wind against current that's worth a mention: current of this much (kt), or
+# less where the rating already counts it, in short waves, under wind of at
+# least this much (kt), blowing within 60 degrees of straight against it.
+AGAINST_CURRENT: Final = 0.8
+AGAINST_CURRENT_WIND: Final = 10.0
+AGAINST_CURRENT_ANGLE: Final = 120.0
+# A station's current turns at a slack water: an event weaker than this (kt).
+SLACK: Final = 0.1
 
 
 class Trend(StrEnum):
@@ -90,6 +102,80 @@ def summarize(hours: Sequence[Hour]) -> Summary | None:
             ),
             None,
         ),
+    )
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CurrentSummary:
+    """The current over some hours, at its strongest.
+
+    `source` is the hours' current source, "noaa" or "model". `flow` is
+    "flood" or "ebb" at the strongest hour, or "current" for the ocean
+    model, which knows no flood or ebb. `strongest` is its speed (kt) and
+    `direction` where the water then flows to. `turns` are a station's slack
+    waters in the hours, and `against` says whether the wind blows hard
+    against a strong current in any of them (see `against_current`).
+    """
+
+    source: str
+    flow: str
+    strongest: float
+    direction: float | None
+    turns: tuple[datetime, ...]
+    against: bool
+
+
+def summarize_current(
+    hours: Sequence[Hour],
+    events: Sequence[CurrentEvent],
+    start: datetime,
+    end: datetime,
+) -> CurrentSummary | None:
+    """Return the current from `start` to `end`, or None if it isn't known.
+
+    `hours` are the ones in that time, and `events` the station's slack and
+    peak times.
+    """
+    known = [hour for hour in hours if hour.current is not None]
+    if not known:
+        return None
+    peak = max(known, key=lambda hour: abs(hour.current or 0))
+    return CurrentSummary(
+        source=peak.current_source or "noaa",
+        flow=flow(peak),
+        strongest=abs(peak.current or 0),
+        direction=peak.current_direction,
+        turns=tuple(
+            event.time
+            for event in events
+            if start <= event.time <= end and abs(event.speed) < SLACK
+        ),
+        against=any(against_current(hour) for hour in known),
+    )
+
+
+def flow(hour: Hour) -> str:
+    """Return whether the current is on the flood or the ebb.
+
+    The ocean model's has neither, so it's just "current".
+    """
+    if hour.current_source == "model":
+        return "current"
+    return "flood" if (hour.current or 0) > 0 else "ebb"
+
+
+def against_current(hour: Hour) -> bool:
+    """Return whether the wind blows hard against a strong current."""
+    if hour.current is None or hour.current_direction is None:
+        return False
+    downwind = (hour.wind_direction + 180) % 360
+    # The rating's own threshold, which is lower in short waves.
+    period = max(AGAINST_CURRENT_MIN_PERIOD, hour.wave_period or 0)
+    rated = AGAINST_CURRENT_MODIFIER * period
+    return (
+        abs(hour.current) >= min(AGAINST_CURRENT, rated)
+        and hour.wind >= AGAINST_CURRENT_WIND
+        and angle_between(downwind, hour.current_direction) >= AGAINST_CURRENT_ANGLE
     )
 
 

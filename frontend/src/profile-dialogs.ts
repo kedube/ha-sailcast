@@ -779,8 +779,10 @@ export class ScSpotDialog extends ProfileDialog {
   private sourceSelect(key: SourceKey): TemplateResult {
     const { t } = this.ctx;
     const spot = this.spot;
-    const options = this.found?.[key] ?? [];
-    const chosen = this.chosen[key] ?? "";
+    // The ocean model has no currents on rivers and lakes.
+    const inland = key === "current_station" && (this.water === "river" || this.water === "lake");
+    const options = (this.found?.[key] ?? []).filter((option) => !inland || option.id !== "model");
+    const chosen = inland && this.chosen[key] === "model" ? "" : (this.chosen[key] ?? "");
     const known = new Set(options.map((option) => option.id));
     return html`<label class="fld">
       <span class="lbl">${t(`spot.${key}`)}</span>

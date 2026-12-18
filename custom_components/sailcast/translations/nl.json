@@ -69,7 +69,7 @@
           },
           "data_description": {
             "tide_station": "Voor waterstanden, hoogwater en laagwater. Het getij uit het oceaanmodel is grof en zit dicht bij de kust vaak een uur of meer ernaast. Je kunt het daarom alleen zelf kiezen, voor als niets anders dit vaargebied dekt.",
-            "current_station": "Voor de regel wind tegen stroom. Kies er alleen een als die dicht bij de plek ligt waar je zeilt.",
+            "current_station": "Voor de regel wind tegen stroom, het advies bij sterke stroom en de wind op het water. Kies er alleen een als die dicht bij de plek ligt waar je zeilt. Aan open kust of in een baai kun je ook de stroom uit het oceaanmodel bij de speld kiezen, maar die is een ruwe schatting: dicht bij de kust geeft die vaak de helft of minder van de echte stroom. Kies die dus alleen als geen station dit vaargebied dekt.",
             "marine_zone": "Officiële waarschuwingen, zoals een Small Craft Advisory, komen hiervandaan. Kies op een meer zonder zeegebied de waarschuwingen van de National Weather Service voor de plek van de speld.",
             "buoy": "Metingen van wind, golven en watertemperatuur van een boei of kuststation. Elke meting telt zolang die vers is, en stuurt de komende uren bij.",
             "airport": "Elk uur een weerrapport met wind, zicht en luchttemperatuur. Kies als het kan een vliegveld dicht bij het water."
@@ -618,6 +618,11 @@
     "forecast_for": "SailCast-verwachting voor {sailor} met de {boat}, gemaakt op {date} om {time}.",
     "score": "Score {score} ({band}).",
     "waves": "Golven {waves}.",
+    "current_flood": "Stroom: vloed tot {speed} kn.",
+    "current_ebb": "Stroom: eb tot {speed} kn.",
+    "current_model": "Stroom: tot {speed} kn richting {direction}, uit het oceaanmodel, dat maar een ruwe schatting geeft.",
+    "current_slack": "Kentering {time}.",
+    "current_against": "Wind tegen de stroom: reken op kortere, steilere golven.",
     "high_tide": "Hoogwater {time}.",
     "low_tide": "Laagwater {time}.",
     "sunset": "Zonsondergang {time}.",

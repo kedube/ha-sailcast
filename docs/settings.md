@@ -26,7 +26,7 @@ After the spot, SailCast suggests the nearest sources for its pin. Pick **None**
 | Setting | What it does |
 | --- | --- |
 | Tide station | Tide heights, highs and lows. The ocean model's rough tide is only there to pick by hand when nothing else covers the spot. |
-| Current station | For the rule on wind against the current. Pick one only if it's close to where you sail. |
+| Current station | For the rule on wind against the current, the advice on strong current, and the wind on the water. Pick one only if it's close to where you sail. On the open coast and in bays, the ocean model's currents can stand in where no station is near; they're rough and often read half or less of the real current near the coast, so they're never picked for you. |
 | Official warnings | Where official warnings, such as a Small Craft Advisory, come from. On a lake with no marine zone, pick the National Weather Service's alerts at the pin. |
 | Buoy | Readings of wind, waves and water temperature from a buoy or coastal station. A fresh reading nudges the next few hours. |
 | Airport | Hourly reports of wind, visibility and air temperature. If there's a choice, pick one near the water. Its visibility can only lower the forecast's. |

@@ -69,7 +69,7 @@
           },
           "data_description": {
             "tide_station": "Para alturas de marea, pleamares y bajamares. La marea del modelo oceánico es aproximada, a menudo con un desfase de una hora o más cerca de la costa, así que solo está para elegirla a mano cuando ninguna otra fuente cubre la zona.",
-            "current_station": "Para la regla de viento contra la corriente. Elige una solo si está cerca de donde navegas.",
+            "current_station": "Para la regla de viento contra la corriente, el consejo sobre corriente fuerte y el viento sobre el agua. Elige una estación solo si está cerca de donde navegas. En costa abierta o en una bahía también puedes elegir la corriente del modelo oceánico en el marcador, pero es aproximada: cerca de la costa a menudo da la mitad o menos de la corriente real, así que elígela solo donde ninguna estación cubra la zona.",
             "marine_zone": "De aquí vienen los avisos oficiales, como un Small Craft Advisory. En un lago sin zona marítima, elige las alertas del National Weather Service para el marcador.",
             "buoy": "Mediciones de viento, olas y temperatura del agua de una boya o estación costera. Cada medición cuenta mientras es reciente y corrige ligeramente las próximas horas.",
             "airport": "Informes horarios de viento, visibilidad y temperatura del aire. Si puedes elegir, escoge uno cerca del agua."
@@ -618,6 +618,11 @@
     "forecast_for": "Pronóstico de SailCast para {sailor} en el {boat}, elaborado el {date} a las {time}.",
     "score": "Puntuación {score} ({band}).",
     "waves": "Olas de {waves}.",
+    "current_flood": "Corriente: creciente de hasta {speed} kn.",
+    "current_ebb": "Corriente: vaciante de hasta {speed} kn.",
+    "current_model": "Corriente: hasta {speed} kn hacia el {direction}, según el modelo oceánico, que es aproximado.",
+    "current_slack": "Repunte a las {time}.",
+    "current_against": "Viento contra la corriente: cuenta con mar más picada.",
     "high_tide": "Pleamar a las {time}.",
     "low_tide": "Bajamar a las {time}.",
     "sunset": "Puesta de sol a las {time}.",

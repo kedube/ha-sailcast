@@ -126,6 +126,10 @@ class WaterType(StrEnum):
     LAKE = "lake"
 
 
+# Where the ocean model's waves and currents reach.
+OPEN_WATER: Final = (WaterType.OPEN_COAST, WaterType.BAY)
+
+
 class SizeClass(StrEnum):
     """Boat sizes. Each has its own safety limits."""
 
@@ -190,8 +194,8 @@ class Spot:
 
     @property
     def open_water(self) -> bool:
-        """Return whether the ocean wave model applies here."""
-        return self.water_type in (WaterType.OPEN_COAST, WaterType.BAY)
+        """Return whether the ocean model's waves and currents apply here."""
+        return self.water_type in OPEN_WATER
 
     @property
     def reading_sensors(self) -> dict[str, str]:

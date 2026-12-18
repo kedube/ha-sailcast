@@ -8,6 +8,7 @@ evening-before blueprint sends on.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 
 from homeassistant.components.calendar import CalendarEntity, CalendarEvent
@@ -19,8 +20,9 @@ from .coordinator import ResultsCoordinator, SailCastConfigEntry
 from .entity import SailorEntity, async_remove_stale
 from .outlook import BoatOutlook
 from .profiles import Sailor, Spot
+from .providers.noaa_coops import CurrentEvent
 from .scoring import Window
-from .summary import hours_between, summarize
+from .summary import hours_between, summarize, summarize_current
 from .wording import Wording
 
 # Every entity reads the shared coordinator, so updates needn't be limited.
@@ -54,12 +56,15 @@ class SailingCalendar(SailorEntity, CalendarEntity):
         events: list[CalendarEvent] = []
         if (wording := self.coordinator.wording) is None:
             return events
-        for outlook in self.coordinator.data.outlooks.values():
+        data = self.coordinator.data
+        for outlook in data.outlooks.values():
             if outlook.sailor.id != self.sailor.id:
                 continue
+            conditions = data.conditions.get(outlook.spot.id)
+            turns = conditions.current_events if conditions else ()
             for boat in outlook.boats:
                 events.extend(
-                    _event(outlook.spot, boat, window, wording)
+                    _event(outlook.spot, boat, window, wording, turns)
                     for day in boat.days
                     for window in day.windows
                 )
@@ -83,11 +88,14 @@ class SailingCalendar(SailorEntity, CalendarEntity):
 
 
 def _event(
-    spot: Spot, boat: BoatOutlook, window: Window, wording: Wording
+    spot: Spot,
+    boat: BoatOutlook,
+    window: Window,
+    wording: Wording,
+    events: Sequence[CurrentEvent],
 ) -> CalendarEvent:
-    summary = summarize(
-        hours_between([item.hour for item in boat.hours], window.start, window.end)
-    )
+    hours = hours_between([item.hour for item in boat.hours], window.start, window.end)
+    summary = summarize(hours)
     lines = [
         wording.text(
             "window",
@@ -106,6 +114,9 @@ def _event(
                 gust=wording.number(summary.gust),
             )
         )
+    lines.extend(
+        wording.current(summarize_current(hours, events, window.start, window.end))
+    )
     return CalendarEvent(
         start=dt_util.as_local(window.start),
         end=dt_util.as_local(window.end),

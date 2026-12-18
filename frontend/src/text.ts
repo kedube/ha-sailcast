@@ -4,7 +4,7 @@
  * in the user's units and language.
  */
 import { compassKey, METERS_PER_NAUTICAL_MILE, ms, type Formatter } from "./format";
-import type { Advice, Forecast, ReadingKind, Reason } from "./types";
+import type { Advice, Forecast, Hour, ReadingKind, Reason, WindowCurrent } from "./types";
 
 export type Translate = (key: string, values?: Record<string, string | number>) => string;
 
@@ -113,6 +113,81 @@ export function compass(t: Translate, degrees: number): string {
   return t(`compass.${compassKey(degrees)}`);
 }
 
+// A station's current turns at a slack water: an event weaker than this (kt).
+const SLACK = 0.1;
+
+/**
+ * The current from `start` to `end`, at its strongest, as the backend works
+ * it out for a window; null if no hour in that time has one. `events` are a
+ * station's slack and peak times.
+ */
+export function currentOver(
+  hours: Hour[],
+  events: { time: string; speed: number }[],
+  start: string,
+  end: string,
+): WindowCurrent | null {
+  const from = ms(start);
+  const until = ms(end);
+  const known = hours.filter(
+    (hour) => hour.current !== null && ms(hour.time) < until && ms(hour.time) + 3_600_000 > from,
+  );
+  if (!known.length) return null;
+  const peak = known.reduce((best, hour) =>
+    Math.abs(hour.current!) > Math.abs(best.current!) ? hour : best,
+  );
+  const source = peak.current_source ?? "noaa";
+  return {
+    source,
+    flow: source === "model" ? "current" : peak.current! > 0 ? "flood" : "ebb",
+    strongest: Math.abs(peak.current!),
+    direction: peak.current_direction,
+    turns: events
+      .filter(
+        (event) =>
+          ms(event.time) >= from && ms(event.time) <= until && Math.abs(event.speed) < SLACK,
+      )
+      .map((event) => event.time),
+    against: known.some((hour) => hour.against_current),
+  };
+}
+
+/** What the current does over a window, in a few words, such as "Ebb to 1.4 kt · slack 3:10 PM". */
+export function currentFact(fmt: Formatter, t: Translate, current: WindowCurrent): string {
+  const speed = fmt.number(current.strongest, 1);
+  return [
+    current.flow === "current"
+      ? t("current.model", { speed, direction: compass(t, current.direction ?? 0) })
+      : t(`current.${current.flow}`, { speed }),
+    ...current.turns.map((turn) => t("current.slack", { time: fmt.clock(turn) })),
+    ...(current.against ? [t("current.against")] : []),
+  ].join(" · ");
+}
+
+/**
+ * What the current does over some hours, as the sentences a calendar event
+ * gets: its flow at its strongest, a station's slack waters, and wind
+ * against it.
+ */
+export function currentSentences(
+  fmt: Formatter,
+  t: Translate,
+  current: WindowCurrent | null,
+): string[] {
+  if (!current) return [];
+  const speed = fmt.number(current.strongest, 1);
+  return [
+    current.flow === "current"
+      ? t("add.preview_current_model", {
+          speed,
+          direction: compass(t, current.direction ?? 0),
+        })
+      : t(`add.preview_current_${current.flow}`, { speed }),
+    ...current.turns.map((turn) => t("add.preview_slack", { time: fmt.clock(turn) })),
+    ...(current.against ? [t("add.preview_against")] : []),
+  ];
+}
+
 // Under this much change in wind (kt) or direction (degrees), it's holding.
 const STEADY_WIND = 2;
 const STEADY_DIRECTION = 20;
@@ -167,6 +242,7 @@ export function reasonText(fmt: Formatter, t: Translate, reason: Reason): string
       return t("reason.waves", { height: heightText(fmt, t, num(values.height)) });
     case "wind_against_flood":
     case "wind_against_ebb":
+    case "wind_against_current":
       return t(`reason.${reason.key}`, { current: fmt.number(num(values.current), 1) });
     case "wind_chill":
       return t("reason.wind_chill", {

@@ -11,6 +11,8 @@ EARTH_RADIUS_KM = 6371.0
 KM_PER_DEGREE = math.pi * EARTH_RADIUS_KM / 180
 # The eight compass points, clockwise from north.
 DIRECTIONS = ("n", "ne", "e", "se", "s", "sw", "w", "nw")
+# A wind lighter than this has no direction worth giving.
+CALM = 0.05
 
 type Ring = Sequence[Sequence[float]]
 
@@ -98,6 +100,26 @@ def angle_between(a: float, b: float) -> float:
     """Return the angle between two directions, from 0 to 180 degrees."""
     difference = abs(a - b) % 360
     return 360 - difference if difference > 180 else difference
+
+
+def relative_wind(
+    speed: float, direction: float, current: float, toward: float
+) -> tuple[float, float]:
+    """Return the wind felt on water that moves, and the direction it comes from.
+
+    The wind blows `speed` from `direction`, over the ground, and the water
+    flows `current` toward `toward`, in the same units. Against the wind the
+    current adds to it, with the wind it takes away, and across it the wind
+    on the water veers or backs. In a dead calm the direction stays.
+    """
+    blowing = math.radians(direction)
+    flowing = math.radians(toward)
+    east = -speed * math.sin(blowing) - current * math.sin(flowing)
+    north = -speed * math.cos(blowing) - current * math.cos(flowing)
+    felt = math.hypot(east, north)
+    if felt < CALM:
+        return felt, direction
+    return felt, math.degrees(math.atan2(-east, -north)) % 360
 
 
 def mean_direction(values: Sequence[float | None]) -> float | None:

@@ -69,7 +69,7 @@
           },
           "data_description": {
             "tide_station": "For tide heights, highs and lows. The ocean model's tide is rough, often an hour or more off near the coast, so it's only there to pick by hand when nothing else covers the spot.",
-            "current_station": "For the wind-against-current rule. Pick one only if it's close to where you sail.",
+            "current_station": "For the wind-against-current rule, the strong-current advice and the wind on the water. Pick a station only if it's close to where you sail. On the open coast or in a bay you can also pick the ocean model's current at the pin, but it's rough: near the coast it often reads half or less of the real current, so pick it only where no station covers the spot.",
             "marine_zone": "Official warnings, such as a Small Craft Advisory, come from here. On a lake with no marine zone, pick the National Weather Service's alerts at the pin.",
             "buoy": "Readings of wind, waves and water temperature from a buoy or coastal station. Each reading counts while it's fresh, and nudges the next few hours.",
             "airport": "Hourly reports of wind, visibility and air temperature. If there's a choice, pick one near the water."
@@ -618,6 +618,11 @@
     "forecast_for": "SailCast forecast for {sailor} in the {boat}, made {date} at {time}.",
     "score": "Score {score} ({band}).",
     "waves": "Waves {waves}.",
+    "current_flood": "Current: flood up to {speed} kt.",
+    "current_ebb": "Current: ebb up to {speed} kt.",
+    "current_model": "Current: up to {speed} kt toward {direction}, from the ocean model, which is rough.",
+    "current_slack": "Slack water {time}.",
+    "current_against": "Wind against the current: expect steeper chop.",
     "high_tide": "High tide {time}.",
     "low_tide": "Low tide {time}.",
     "sunset": "Sunset {time}.",

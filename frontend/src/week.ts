@@ -22,6 +22,7 @@ import { arrow, dial, icon, ring, weather, type IconName } from "./glyphs";
 import {
   ageText,
   compass,
+  currentFact,
   eventText,
   heightRange,
   heightText,
@@ -197,6 +198,11 @@ function hero(ctx: Ctx, best: Found | undefined, next: Found | undefined): Templ
               })}</span
             >`,
         )}
+        ${
+          window.current
+            ? html`<span>${icon("current")}${currentFact(fmt, t, window.current)}</span>`
+            : nothing
+        }
       </div>
       <div class="hero-actions">
         <button type="button" class="btn btn-sea" @click=${() => ctx.act.openWindow(index, number)}>
@@ -1056,12 +1062,38 @@ function hourTip(ctx: Ctx, day: Day, hour: Hour): TemplateResult {
       ${t("tip.wind", { wind: fmt.number(hour.wind), gust: fmt.number(hour.gust) })}
       ${hour.wave_height !== null ? ` · ${t("tip.waves", { height: heightText(fmt, t, hour.wave_height) })}` : ""}
     </div>
+    ${hour.current !== null ? html`<div>${hourCurrent(ctx, hour)}</div>` : nothing}
     ${why ? html`<div class="muted">${why}</div>` : nothing}
     ${
       hour.available
         ? nothing
         : html`<div class="muted">${t("legend.off", { sailor: ctx.sailor?.name ?? "" })}</div>`
     }`;
+}
+
+/** An hour's current, such as "Current 1.2 kt ebb" or, from the ocean model, "toward SE". */
+/** A current too slight for its direction to show. */
+const STILL = 0.05;
+
+export function hourCurrent(ctx: Ctx, hour: Hour): string {
+  const { t, fmt } = ctx;
+  const current = hour.current ?? 0;
+  const speed = fmt.number(Math.abs(current), 1);
+  // Under 0.05 kt the model's direction means nothing.
+  if (hour.current_source === "model" && Math.abs(current) >= STILL) {
+    return t("day.current_toward", {
+      speed,
+      direction: compass(t, hour.current_direction ?? 0),
+    });
+  }
+  return t(
+    Math.abs(current) < 0.2
+      ? "day.current_slack"
+      : current > 0
+        ? "day.current_flood"
+        : "day.current_ebb",
+    { speed },
+  );
 }
 
 function windowTip(ctx: Ctx, day: Day, window: Window, sail?: PlannedSail): TemplateResult {
@@ -1085,6 +1117,7 @@ function windowTip(ctx: Ctx, day: Day, window: Window, sail?: PlannedSail): Temp
           </div>`
         : nothing
     }
+    ${window.current ? html`<div>${currentFact(fmt, t, window.current)}</div>` : nothing}
     <div class="muted">
       ${sail ? t("tip.take_out", { status: addText(ctx, sail) }) : t("tip.add")}
     </div>`;

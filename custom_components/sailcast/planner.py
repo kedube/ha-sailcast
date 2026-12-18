@@ -57,7 +57,7 @@ from .profiles import AutoCalendar, Profiles, Sailor
 from .rating import Reason
 from .scoring import WINDOW_SCORE, Window, round_half_up
 from .storage import PlannedSail, SailCastStore
-from .summary import hours_between, summarize
+from .summary import hours_between, summarize, summarize_current
 from .timeline import HOUR
 from .wording import Wording
 
@@ -675,6 +675,13 @@ class Planner:
                     wording.text("waves", waves=wording.heights(*summary.waves))
                 )
         if conditions is not None:
+            lines.extend(
+                wording.current(
+                    summarize_current(
+                        hours, conditions.current_events, sail.start, sail.end
+                    )
+                )
+            )
             lines.extend(
                 wording.text(
                     "high_tide" if event.high else "low_tide",

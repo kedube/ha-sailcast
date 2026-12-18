@@ -739,3 +739,37 @@ async def test_options(hass: HomeAssistant, entry: MockConfigEntry) -> None:
         {"keys": {}, "ai": {"ai_summary": False, "ai_task": "ai_task.other"}},
     )
     assert entry.options == {}
+
+
+def test_window_current_for_the_ai() -> None:
+    """A window's current reads plainly: flow, slack, wind against it, or rough."""
+
+    class Clock:
+        def clock(self, when: str) -> str:
+            return when[11:16]
+
+    station = {
+        "source": "noaa",
+        "flow": "ebb",
+        "strongest": 1.36,
+        "direction": 265,
+        "turns": ["2026-11-07T15:10:00"],
+        "against": True,
+    }
+    assert ai._current(station, Clock()) == {  # type: ignore[arg-type]
+        "strongest": 1.4,
+        "flow": "ebb",
+        "slack": ["15:10"],
+        "wind_against_current": True,
+    }
+    model = station | {
+        "source": "model",
+        "flow": "current",
+        "turns": [],
+        "against": False,
+    }
+    assert ai._current(model, Clock()) == {  # type: ignore[arg-type]
+        "strongest": 1.4,
+        "toward": "W",
+        "source": "ocean model, rough: often reads low near the coast",
+    }

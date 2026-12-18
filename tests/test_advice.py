@@ -12,8 +12,9 @@ from custom_components.sailcast.advice import Advice, advise
 from custom_components.sailcast.limits import Level
 from custom_components.sailcast.profiles import SizeClass, Skill, Spot, WaterType
 from custom_components.sailcast.providers import TideEvent
+from custom_components.sailcast.providers.noaa_coops import CurrentEvent
 from custom_components.sailcast.rating import rate
-from custom_components.sailcast.summary import Trend, summarize
+from custom_components.sailcast.summary import Trend, summarize, summarize_current
 from custom_components.sailcast.timeline import Alert, Daylight, Hour
 
 ZONE = ZoneInfo("America/Los_Angeles")
@@ -263,6 +264,49 @@ def test_wind_against_current_in_stretches() -> None:
             "end": (START + timedelta(hours=4)).isoformat(),
         },
     ]
+
+
+def test_wind_against_the_models_current() -> None:
+    """The ocean model's current has no flood or ebb, so the advice says current."""
+    run = hours([12, 12], current=1.2, current_direction=265.0, current_source="model")
+    advice = by_key(advise(SPOT, C, ADV, DAY, run), "against_current")
+    assert advice.values["flow"] == "current"
+
+
+def test_current_over_a_window() -> None:
+    """A window's current: its strongest flow, its slack waters, wind against it."""
+    run = [
+        *hours([12, 12], current=-1.4, current_direction=265.0),
+        *hours([12, 12], current=0.6, current_direction=85.0),
+    ]
+    run = [
+        Hour(**(vars_of(hour) | {"start": START + timedelta(hours=index)}))
+        for index, hour in enumerate(run)
+    ]
+    end = START + timedelta(hours=4)
+    slack = START + timedelta(hours=2, minutes=10)
+    events = [
+        CurrentEvent(START - timedelta(hours=1), -1.5),
+        CurrentEvent(slack, 0.0),
+        CurrentEvent(end + timedelta(hours=1), 0.9),
+    ]
+    found = summarize_current(run, events, START, end)
+    assert found is not None
+    assert (found.source, found.flow, found.strongest) == ("noaa", "ebb", 1.4)
+    assert found.direction == 265.0
+    assert found.turns == (slack,)
+    # The westerly blows against the ebb flowing west.
+    assert found.against
+    assert summarize_current(hours([12]), events, START, end) is None
+
+
+def test_current_over_a_window_from_the_model() -> None:
+    """The ocean model's current over a window has no flood, ebb or slack."""
+    run = hours([8, 8], current=0.5, current_direction=120.0, current_source="model")
+    found = summarize_current(run, [], START, START + timedelta(hours=2))
+    assert found is not None
+    assert (found.source, found.flow, found.strongest) == ("model", "current", 0.5)
+    assert (found.turns, found.against) == ((), False)
 
 
 def test_current_the_rating_counts_is_mentioned() -> None:

@@ -34,7 +34,7 @@ from homeassistant.util.hass_dict import HassKey
 from . import alerts as alert_sources, tides as tide_sources
 from .accuracy import Accuracy, compare, hourly
 from .briefing import DATA_BRIEFINGS, Briefings
-from .const import CONF_WORLDTIDES_KEY, DOMAIN
+from .const import CONF_WORLDTIDES_KEY, CURRENT_MODEL, DOMAIN
 from .lightning import Strikes
 from .limits import warning_until
 from .nowcast import AIRPORT, BUOY, SENSORS, Observation, Strike
@@ -643,7 +643,9 @@ class PredictionCoordinator(SourceCoordinator[Predictions]):
         spots = self.profiles.spots.values()
         tide_keys = {key for spot in spots if (key := tide_sources.key(spot))}
         current_stations = {
-            spot.current_station for spot in spots if spot.current_station
+            spot.current_station
+            for spot in spots
+            if spot.current_station and spot.current_station != CURRENT_MODEL
         }
         old = self.data or Predictions()
         tides = {k: v for k, v in old.tides.items() if k in tide_keys}
@@ -1418,6 +1420,7 @@ class Sources:
             marine=marine,
             tides=tides,
             currents=currents,
+            model_currents=spot.current_station == CURRENT_MODEL,
             alerts=alerts,
             spread=(self.spread.data or {}).get(spot.id),
         )

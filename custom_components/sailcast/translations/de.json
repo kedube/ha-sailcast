@@ -69,7 +69,7 @@
           },
           "data_description": {
             "tide_station": "Für Wasserstände sowie Hoch- und Niedrigwasser. Die Gezeiten aus dem Ozeanmodell sind grob und liegen in Küstennähe oft eine Stunde oder mehr daneben. Wähle sie deshalb nur von Hand, wenn keine andere Quelle das Revier abdeckt.",
-            "current_station": "Für die Regel „Wind gegen Strom“. Wähle eine Station nur, wenn sie nahe an deinem Segelrevier liegt.",
+            "current_station": "Für die Regel „Wind gegen Strom“, den Hinweis auf starke Strömung und den Wind auf dem Wasser. Wähle eine Station nur, wenn sie nahe an deinem Segelrevier liegt. An offener Küste oder in einer Bucht kannst du auch die Strömung aus dem Ozeanmodell an der Markierung wählen, aber sie ist nur grob: In Küstennähe zeigt sie oft nur die Hälfte der tatsächlichen Strömung oder weniger. Wähle sie deshalb nur, wenn keine Station das Revier abdeckt.",
             "marine_zone": "Amtliche Warnungen, etwa eine Small Craft Advisory, kommen von hier. Auf einem See ohne Seewettergebiet wähle die Warnungen des National Weather Service für die Markierung.",
             "buoy": "Messwerte für Wind, Wellen und Wassertemperatur von einer Boje oder Küstenstation. Jeder Messwert zählt, solange er aktuell ist, und passt die nächsten Stunden etwas an.",
             "airport": "Stündliche Meldungen zu Wind, Sichtweite und Lufttemperatur. Wenn du die Wahl hast, nimm einen Flughafen nahe am Wasser."
@@ -618,6 +618,11 @@
     "forecast_for": "SailCast-Vorhersage für {sailor} mit {boat}, erstellt am {date} um {time}.",
     "score": "Wertung {score} ({band}).",
     "waves": "Wellen {waves}.",
+    "current_flood": "Strömung: Flutstrom bis zu {speed} kn.",
+    "current_ebb": "Strömung: Ebbstrom bis zu {speed} kn.",
+    "current_model": "Strömung: bis zu {speed} kn nach {direction}, aus dem Ozeanmodell, das nur grobe Werte liefert.",
+    "current_slack": "Stauwasser um {time}.",
+    "current_against": "Wind gegen den Strom: Rechne mit kurzer, steilerer Welle.",
     "high_tide": "Hochwasser um {time}.",
     "low_tide": "Niedrigwasser um {time}.",
     "sunset": "Sonnenuntergang um {time}.",

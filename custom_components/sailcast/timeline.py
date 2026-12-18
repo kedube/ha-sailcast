@@ -2,8 +2,9 @@
 
 Every source is turned into one list of hours. Values are in SI units, except
 wind and current, which are in knots because every threshold is set in knots.
-Local corrections come after: readings nudge the next few hours, then waves
-are worked out for the spot's shelter.
+Local corrections come after: readings nudge the next few hours, the current
+turns the wind over the ground into the wind on the water, then waves are
+worked out for the spot's shelter.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 from astral import Observer
 from astral.sun import elevation, sunrise, sunset
 
-from .geo import mean_direction
+from .geo import mean_direction, relative_wind
 from .limits import warning_until
 from .nowcast import Adjustment, Observation, Strike, latest, lightning, nudge
 from .waves import shelter
@@ -60,10 +61,16 @@ class Hour:
     middle two), and `wind_models` keeps each model's value in the order of
     open_meteo.MODELS; the other values come from the three global models
     only. `wind_spread` is the ECMWF ensemble's
-    spread (one standard deviation). Current is positive on the flood and
-    negative on the ebb, and its direction is where the water flows to. Tide
-    heights are above the station's chart datum. `wave_source` says where the
-    waves come from, `adjusted` lists the fields readings have nudged, and
+    spread (one standard deviation). The current's direction is where the
+    water flows to, and `current_source` says where it comes from: from a
+    NOAA station ("noaa") it's positive on the flood and negative on the ebb;
+    from the ocean model at the pin ("model"), which knows no flood or ebb,
+    it's the speed. Where the current is known, wind, gusts, their direction
+    and each model's wind are what a boat feels on the moving water (see
+    `localize`), and `ground_wind` and `ground_gust` keep the wind and gusts
+    over the ground, as forecast and as readings nudged them. Tide heights
+    are above the station's chart datum. `wave_source` says where the waves
+    come from, `adjusted` lists the fields readings have nudged, and
     `visibility_measured` says the visibility was read, not forecast.
     `lightning` is how far away (km) a lightning strike was, when one close
     enough makes the hour dangerous.
@@ -88,6 +95,9 @@ class Hour:
     tide_rising: bool | None = None
     current: float | None = None
     current_direction: float | None = None
+    current_source: str | None = None
+    ground_wind: float | None = None
+    ground_gust: float | None = None
     alerts: tuple[Alert, ...] = ()
     wind_spread: float | None = None
     wave_source: str | None = None
@@ -186,6 +196,7 @@ def build(
     marine: Marine | None = None,
     tides: Tides | None = None,
     currents: Currents | None = None,
+    model_currents: bool = False,
     alerts: Sequence[Alert] = (),
     spread: Spread | None = None,
 ) -> list[Hour]:
@@ -194,7 +205,8 @@ def build(
     Only values that are numbers count. Hours with no wind from any model,
     or no wind direction, are left out. An official warning covers the hours
     from its onset until it stops counting, which for a Special Marine Warning
-    is 30 minutes after it ends.
+    is 30 minutes after it ends. Currents come from a station's `currents`,
+    or with `model_currents` from the ocean model in `marine`.
     """
     if not days:
         return []
@@ -238,7 +250,8 @@ def build(
             hour["weather_code"] = int(code)
         if (sigma := _number(spreads.get(when))) is not None:
             hour["wind_spread"] = sigma
-        if marine and (marine_hour := marine_index.get(when)) is not None:
+        marine_hour = marine_index.get(when)
+        if marine and marine_hour is not None:
             hour.update(
                 {
                     field: _number(marine.values[variable][marine_hour])
@@ -254,6 +267,8 @@ def build(
             hour.update(_tide(tides, tide_heights, when))
         if currents:
             hour.update(_current(currents, when))
+        elif model_currents and marine and marine_hour is not None:
+            hour.update(_model_current(marine, marine_hour))
         hours.append(Hour(**hour))
     return hours
 
@@ -272,11 +287,12 @@ def localize(
 ) -> tuple[list[Hour], tuple[Adjustment, ...]]:
     """Apply a spot's local corrections, and say how readings moved it.
 
-    Readings nudge the next hours first, so the waves follow the nudged
-    wind, though never to less than three quarters of the waves the forecast
-    wind would raise. `forecast` and `marine` are the spot's own, for its
-    sensors. `strike` is the nearest lightning a sensor at the spot reports,
-    if any (see nowcast.lightning).
+    Readings nudge the next hours first, since they're read over the ground
+    as the forecast is. The current then makes it the wind on the water, and
+    the waves follow that wind, though never to less than three quarters of
+    the waves the forecast wind would raise. `forecast` and `marine` are the
+    spot's own, for its sensors. `strike` is the nearest lightning a sensor
+    at the spot reports, if any (see nowcast.lightning).
     """
     rows = [
         {item.name: getattr(hour, item.name) for item in fields(Hour)} for hour in hours
@@ -285,6 +301,8 @@ def localize(
     adjustments = nudge(
         rows, latest(observations, now), forecast=forecast, marine=marine, now=now
     )
+    for row in rows:
+        on_water(row)
     lightning(rows, strike, now)
     shelter(
         rows,
@@ -294,6 +312,30 @@ def localize(
         forecast_wind=forecast_wind,
     )
     return [Hour(**row) for row in rows], adjustments
+
+
+def on_water(row: dict[str, Any]) -> None:
+    """Turn an hour's wind over the ground into the wind on its moving water.
+
+    A boat sails on the water, so it feels the wind less the current: wind
+    against the current is stronger on board, and wind with it lighter.
+    Gusts and each model's wind come from the same direction as the wind.
+    The wind and gusts over the ground are kept. An hour without a known
+    current is left as it is.
+    """
+    current, toward = row.get("current"), row.get("current_direction")
+    if current is None or toward is None:
+        return
+    speed = abs(current)
+    direction = row["wind_direction"]
+    wind, felt = relative_wind(row["wind"], direction, speed, toward)
+    gust, _ = relative_wind(row["gust"], direction, speed, toward)
+    row["ground_wind"], row["ground_gust"] = row["wind"], row["gust"]
+    row["wind"], row["gust"], row["wind_direction"] = wind, max(gust, wind), felt
+    row["wind_models"] = tuple(
+        None if model is None else relative_wind(model, direction, speed, toward)[0]
+        for model in row.get("wind_models", ())
+    )
 
 
 def _tide(
@@ -310,7 +352,7 @@ def _tide(
     return {"tide_height": height, "tide_rising": after.high}
 
 
-def _current(currents: Currents, when: datetime) -> dict[str, float | None]:
+def _current(currents: Currents, when: datetime) -> dict[str, float | str | None]:
     """Return the current's speed and direction at a time, between its events."""
     pair = _around(currents.events, when, lambda event: event.time)
     if pair is None:
@@ -320,7 +362,19 @@ def _current(currents: Currents, when: datetime) -> dict[str, float | None]:
     if not math.isfinite(speed):
         return {}
     direction = currents.flood_direction if speed >= 0 else currents.ebb_direction
-    return {"current": speed, "current_direction": direction}
+    return {"current": speed, "current_direction": direction, "current_source": "noaa"}
+
+
+def _model_current(marine: Marine, index: int) -> dict[str, float | str]:
+    """Return the ocean model's current at the pin for an hour, if it has one."""
+    speeds = marine.values.get("ocean_current_velocity")
+    directions = marine.values.get("ocean_current_direction")
+    if not speeds or not directions:
+        return {}
+    speed, toward = _number(speeds[index]), _number(directions[index])
+    if speed is None or toward is None:
+        return {}
+    return {"current": speed, "current_direction": toward, "current_source": "model"}
 
 
 def _around[T](

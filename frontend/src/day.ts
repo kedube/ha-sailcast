@@ -25,6 +25,7 @@ import {
   addIcon,
   addText,
   chip,
+  hourCurrent,
   hoursOf,
   isPast,
   sinceMidnight,
@@ -56,6 +57,14 @@ function windCell(knots: number): string {
 }
 
 const HOUR_MS = 3_600_000;
+// The current changes the wind on the water by at least this much (kt)
+// before the charts say so.
+const ON_WATER = 0.5;
+
+/** Whether the current makes an hour's wind on the water differ from the forecast's. */
+function onWater(hour: Hour): boolean {
+  return hour.ground_wind !== null && Math.abs(hour.wind - hour.ground_wind) >= ON_WATER;
+}
 
 const LEVEL_INDEX: Record<Level, number> = {
   good: 0,
@@ -461,6 +470,16 @@ function windChart(ctx: Ctx, day: Day, hours: Hour[], width: number): TemplateRe
         ${t("tip.wind", { wind: fmt.number(hour.wind), gust: fmt.number(hour.gust) })}
       </div>
       ${
+        onWater(hour)
+          ? html`<div class="muted">
+              ${t("day.ground_wind", {
+                wind: fmt.number(hour.ground_wind!),
+                gust: fmt.number(hour.ground_gust ?? hour.ground_wind!),
+              })}
+            </div>`
+          : nothing
+      }
+      ${
         wind === undefined
           ? nothing
           : html`<div>
@@ -488,6 +507,7 @@ function windChart(ctx: Ctx, day: Day, hours: Hour[], width: number): TemplateRe
       ${hour.daylight ? nothing : html`<div class="muted">${t("legend.dark")}</div>`}`;
   };
   const trend = today ? trendText(fmt, t, ctx.forecast!.trend) : null;
+  const water = hours.some(onWater);
   return html`<section class="card">
     <div class="card-head">
       <h2>${t("day.wind")}</h2>
@@ -511,6 +531,7 @@ function windChart(ctx: Ctx, day: Day, hours: Hour[], width: number): TemplateRe
       </div>
     </div>
     ${trend ? html`<p class="small trend">${trend}</p>` : nothing}
+    ${water ? html`<p class="small trend">${t("day.on_water")}</p>` : nothing}
     <div class="chart">
       <svg
         viewBox="0 0 ${frame.width} ${frame.height}"
@@ -591,11 +612,22 @@ function tideChart(ctx: Ctx, day: Day, hours: Hour[], width: number): TemplateRe
         { height: heightText(fmt, t, turn.height), time: fmt.clock(turn.time) },
       )}</text>`;
   });
+  // The model's current knows no flood or ebb, so its bars are all one way.
+  const model = currents.some((hour) => hour.current_source === "model");
   let current = svg``;
   if (currents.length) {
     const base = frame.height - 22 - currentHeight / 2;
-    const scale = (currentHeight / 2 - 6) / 1.5;
+    // At least 1.5 kt each way, more where the week's current is stronger,
+    // so a strong current's bars stay in their band and days compare.
+    const strongest = Math.max(
+      1.5,
+      ...forecast.hours.map((hour) => Math.abs(hour.current ?? 0)),
+      ...forecast.current_events.map((event) => Math.abs(event.speed)),
+    );
+    const scale = (currentHeight / 2 - 6) / strongest;
     const barWidth = Math.max(3, (x(1) - x(0)) * 0.6);
+    const fill = (speed: number): string =>
+      model ? "var(--sc-fg2)" : speed >= 0 ? "var(--sc-flood)" : "var(--sc-ebb)";
     const peaks = forecast.current_events.filter(
       (event) =>
         localTime(event.time, zone).date === day.date &&
@@ -607,14 +639,30 @@ function tideChart(ctx: Ctx, day: Day, hours: Hour[], width: number): TemplateRe
       <text class="ax" x=${frame.left - 6} y=${base + 4} text-anchor="end">0</text>
       ${currents.map((hour) => {
         const speed = hour.current!;
-        return svg`<rect x=${(x(at(hour.time)) - barWidth / 2).toFixed(1)} y=${(speed >= 0 ? base - speed * scale : base).toFixed(1)} width=${barWidth.toFixed(1)} height=${Math.max(0.5, Math.abs(speed) * scale).toFixed(1)} rx="1.5" fill=${speed >= 0 ? "var(--sc-flood)" : "var(--sc-ebb)"}></rect>`;
+        return svg`<rect x=${(x(at(hour.time)) - barWidth / 2).toFixed(1)} y=${(speed >= 0 ? base - speed * scale : base).toFixed(1)} width=${barWidth.toFixed(1)} height=${Math.max(0.5, Math.abs(speed) * scale).toFixed(1)} rx="1.5" fill=${fill(speed)}></rect>`;
       })}
       ${peaks.map(
         (event) =>
           svg`<text class="ax" x=${x(at(event.time)).toFixed(1)} y=${(event.speed >= 0 ? base - event.speed * scale - 5 : base - event.speed * scale + 13).toFixed(1)} text-anchor="middle">${t("day.current_peak", { speed: fmt.number(Math.abs(event.speed), 1) })}</text>`,
       )}
-      <text class="ax" x=${frame.width - frame.right} y=${frame.height - 4} text-anchor="end">${t("day.current_axis", { station: forecast.sources.current_station?.name ?? forecast.sources.current_station?.id ?? "" })}</text>`;
+      <text class="ax" x=${frame.width - frame.right} y=${frame.height - 4} text-anchor="end">${
+        model
+          ? t("day.current_axis_model")
+          : t("day.current_axis", {
+              station:
+                forecast.sources.current_station?.name ??
+                forecast.sources.current_station?.id ??
+                "",
+            })
+      }</text>`;
   }
+  // The best window, as on the wind chart, to see what the tide and current do in it.
+  const best = day.best !== null ? day.windows[day.best] : undefined;
+  const from = best ? Math.max(0, sinceMidnight(best.start, day.date, zone)) : 0;
+  const until = best ? Math.min(23, sinceMidnight(best.end, day.date, zone)) : 0;
+  const window = best
+    ? svg`<rect x=${x(from)} y=${frame.top} width=${Math.max(0, x(until) - x(from))} height=${frame.height - frame.top - 26} fill="var(--sc-window)"></rect>`
+    : svg``;
   const readout = (hour: Hour): TemplateResult =>
     html`<b>${fmt.clock(hour.time)}</b> ${
         hour.tide_height !== null
@@ -625,20 +673,7 @@ function tideChart(ctx: Ctx, day: Day, hours: Hour[], width: number): TemplateRe
             </div>`
           : nothing
       }
-      ${
-        hour.current !== null
-          ? html`<div>
-              ${t(
-                Math.abs(hour.current) < 0.2
-                  ? "day.current_slack"
-                  : hour.current > 0
-                    ? "day.current_flood"
-                    : "day.current_ebb",
-                { speed: fmt.number(Math.abs(hour.current), 1) },
-              )}
-            </div>`
-          : nothing
-      }`;
+      ${hour.current !== null ? html`<div>${hourCurrent(ctx, hour)}</div>` : nothing}`;
   return html`<section class="card">
     <div class="card-head">
       <h2>${t(currents.length ? "day.tide_and_current" : "day.tide")}</h2>
@@ -649,9 +684,18 @@ function tideChart(ctx: Ctx, day: Day, hours: Hour[], width: number): TemplateRe
           })}</span
         >
         ${
-          currents.length
-            ? html`<span><i style="background:var(--sc-flood)"></i>${t("day.key_flood")}</span>
-                <span><i style="background:var(--sc-ebb)"></i>${t("day.key_ebb")}</span>`
+          currents.length && model
+            ? html`<span><i style="background:var(--sc-fg2)"></i>${t("day.key_current")}</span>`
+            : currents.length
+              ? html`<span><i style="background:var(--sc-flood)"></i>${t("day.key_flood")}</span>
+                  <span><i style="background:var(--sc-ebb)"></i>${t("day.key_ebb")}</span>`
+              : nothing
+        }
+        ${
+          best
+            ? html`<span
+                ><i style="background:var(--sc-window);height:9px"></i>${t("day.key_window")}</span
+              >`
             : nothing
         }
       </div>
@@ -667,7 +711,7 @@ function tideChart(ctx: Ctx, day: Day, hours: Hour[], width: number): TemplateRe
         @pointerleave=${hideCrosshair(ctx)}
       >
         ${background(ctx, day, { ...frame, bottom: 26, height: frame.height - currentHeight }, "t")}
-        ${grid} ${curve} ${markers} ${current}
+        ${window} ${grid} ${curve} ${markers} ${current}
         ${svg`<line class="xh" y1=${frame.top} y2=${frame.height - 26} opacity="0"></line>`}
       </svg>
     </div>
@@ -744,13 +788,16 @@ function hourTable(ctx: Ctx, hours: Hour[]): TemplateResult {
                 hour,
                 hour.current === null
                   ? "—"
-                  : `${fmt.number(Math.abs(hour.current), 1)} ${t(
-                      Math.abs(hour.current) < 0.2
-                        ? "table.slack"
-                        : hour.current > 0
-                          ? "table.flood"
-                          : "table.ebb",
-                    )}`,
+                  : hour.current_source === "model"
+                    ? html`${fmt.number(hour.current, 1)}
+                      ${hour.current >= 0.05 ? arrow(((hour.current_direction ?? 0) + 180) % 360, 12) : nothing}`
+                    : `${fmt.number(Math.abs(hour.current), 1)} ${t(
+                        Math.abs(hour.current) < 0.2
+                          ? "table.slack"
+                          : hour.current > 0
+                            ? "table.flood"
+                            : "table.ebb",
+                      )}`,
               ),
             )
           : nothing
@@ -926,7 +973,14 @@ function sourcesCard(ctx: Ctx): TemplateResult {
       ${
         sources.current_station
           ? html`<dt>${t("sources.current")}</dt>
-              <dd>${t("sources.current_text", { station: name(sources.current_station) })}</dd>`
+              <dd>
+                ${
+                  sources.current_station.id === "model"
+                    ? t("sources.current_model_text")
+                    : t("sources.current_text", { station: name(sources.current_station) })
+                }
+                ${forecast.hours.some((hour) => hour.ground_wind !== null) ? t("sources.on_water") : nothing}
+              </dd>`
           : nothing
       }
       <dt>${t("sources.warnings")}</dt>

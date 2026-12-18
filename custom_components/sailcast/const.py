@@ -58,3 +58,7 @@ CONF_WORLDTIDES_KEY: Final = "worldtides_key"
 # Sent whenever the results, planned sails or profiles change, so open panels
 # can ask for the forecast again.
 SIGNAL_UPDATED: Final = f"{DOMAIN}_updated"
+
+# A spot's current station when its currents come from the ocean model at
+# the pin, which is rough and only ever picked by hand.
+CURRENT_MODEL: Final = "model"

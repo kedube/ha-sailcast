@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.calendar.const import DATA_COMPONENT
+from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
@@ -21,7 +22,7 @@ from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.sailcast import alerts as alert_sources
-from custom_components.sailcast.const import DOMAIN, NAME
+from custom_components.sailcast.const import CURRENT_MODEL, DOMAIN, NAME
 from custom_components.sailcast.coordinator import (
     DAYS,
     FORECAST_INTERVAL,
@@ -55,10 +56,12 @@ from custom_components.sailcast.timeline import Alert
 from .conftest import (
     BAY,
     BEGINNER,
+    CRUISER,
     GARDA,
     HARBOR,
     KEELBOAT,
     RECORDED,
+    RIVER,
     SAILOR,
     SOLENT,
     WORLD_RECORDED,
@@ -875,3 +878,44 @@ async def test_old_written_forecast_left_out(
 
     assert conditions(RECORDED).marine_text is text
     assert conditions(text.issued + TEXT_KEPT).marine_text is None
+
+
+async def test_rough_currents_from_the_ocean_model(
+    hass: HomeAssistant,
+    aioclient_mock: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A spot that picks the ocean model's currents gets them; NOAA isn't asked."""
+    rough = ConfigSubentryData(
+        **{**BAY, "data": {**BAY["data"], "current_station": CURRENT_MODEL}}
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title=NAME,
+        data={},
+        subentries_data=[HARBOR, rough, RIVER, KEELBOAT, CRUISER, SAILOR, BEGINNER],
+    )
+    entry.add_to_hass(hass)
+    places = fixture("open_meteo_marine")
+    for place in places:
+        count = len(place["hourly"]["time"])
+        place["hourly"]["ocean_current_velocity"] = [0.7] * count
+        place["hourly"]["ocean_current_direction"] = [90] * count
+    # Answered before the recorded marine data, which has no currents.
+    aioclient_mock.get(
+        open_meteo.MARINE_URL,
+        params={"hourly": ",".join(open_meteo.MARINE_VARIABLES)},
+        json=places,
+    )
+    mock_sources(aioclient_mock)
+    await set_up(hass, entry, freezer)
+
+    conditions = entry.runtime_data.results.data.conditions
+    hours = conditions["spot_bay"].hours
+    assert {(hour.current, hour.current_source) for hour in hours} == {(0.7, "model")}
+    assert all(hour.ground_wind is not None for hour in hours)
+    assert conditions["spot_bay"].current_events == ()
+    # The harbor didn't pick it, so it has no current.
+    assert all(hour.current is None for hour in conditions["spot_harbor"].hours)
+    # Highs and lows plus hourly heights for 3 tide stations, and no current.
+    assert noaa_calls(aioclient_mock) == 6

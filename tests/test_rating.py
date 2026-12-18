@@ -196,6 +196,14 @@ def test_wind_against_current(
         assert key in keys(size, ADV, conditions)
 
 
+def test_wind_against_the_models_current() -> None:
+    """The ocean model's current knows no flood or ebb, so its reason doesn't say."""
+    conditions = hour(
+        12, 15, current=1.6, current_direction=270.0, current_source="model"
+    )
+    assert "wind_against_current" in keys(K, ADV, conditions)
+
+
 def test_wind_with_the_current_is_fine() -> None:
     """Wind blowing the same way as the current doesn't count."""
     conditions = hour(12, 15, current=-1.6, current_direction=90.0)

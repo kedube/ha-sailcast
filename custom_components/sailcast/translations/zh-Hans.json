@@ -69,7 +69,7 @@
           },
           "data_description": {
             "tide_station": "用于潮高以及高潮和低潮。海洋模型的潮汐只是粗略值，在近岸处常有一小时或更大的偏差，因此仅在没有其他来源覆盖该地点时供手动选择。",
-            "current_station": "用于“风与潮流相逆”规则。仅当站点靠近您航行的水域时才选择。",
+            "current_station": "用于“风与潮流相逆”规则、强潮流提醒以及相对水面的风。仅当站点靠近您航行的水域时才选择。在开阔海岸或海湾，您也可以选择海洋模型在图钉位置的潮流，但它只是粗略值：在近岸处，其读数常常只有实际潮流的一半或更少，因此仅在没有潮流站覆盖该地点时才选择它。",
             "marine_zone": "官方预警（例如 Small Craft Advisory）来自这里。如果湖泊没有海区，请选择 National Weather Service 针对图钉位置发布的预警。",
             "buoy": "来自浮标或沿岸站的风、浪和水温读数。每个读数在仍然较新时计入，并会修正接下来几个小时的预报。",
             "airport": "每小时的风、能见度和气温报告。如有多个可选，请选择靠近水边的机场。"
@@ -618,6 +618,11 @@
     "forecast_for": "SailCast 为驾驶 {boat} 的 {sailor} 所做的预报，生成于 {date} {time}。",
     "score": "评分 {score}（{band}）。",
     "waves": "浪高 {waves}。",
+    "current_flood": "潮流：涨潮流，最大可达 {speed} 节。",
+    "current_ebb": "潮流：落潮流，最大可达 {speed} 节。",
+    "current_model": "潮流：最大可达 {speed} 节，流向{direction}，数据来自海洋模型，仅为粗略值。",
+    "current_slack": "憩流 {time}。",
+    "current_against": "风与潮流相逆：预计短促陡浪加剧。",
     "high_tide": "高潮 {time}。",
     "low_tide": "低潮 {time}。",
     "sunset": "日落 {time}。",

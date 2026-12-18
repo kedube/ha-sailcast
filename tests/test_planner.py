@@ -11,6 +11,7 @@ import asyncio
 import contextlib
 import dataclasses
 from datetime import UTC, datetime, timedelta
+import re
 from typing import Any
 from unittest.mock import patch
 
@@ -255,6 +256,22 @@ async def add(
             | values
         )
     )
+
+
+async def test_description_tells_the_current(
+    hass: HomeAssistant,
+    family: str,
+    sources: AiohttpClientMocker,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A sail at a spot with a current station says what the current does."""
+    entry = await setup(hass, freezer, SAILOR)
+    await add(hass, entry, family, spot="spot_bay", title="Sailing: Bay")
+    (event,) = await events(hass, family)
+    description = event["description"]
+    assert re.search(r"Current: (flood|ebb) up to \d\.\d kt\.", description)
+    # Wind and waves come first, then the current, then the tides.
+    assert description.index("Current:") > description.index(" kt, gusts to ")
 
 
 async def test_add_and_take_out(

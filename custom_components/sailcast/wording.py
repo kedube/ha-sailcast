@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 import re
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from homeassistant.const import UnitOfLength
 from homeassistant.core import HomeAssistant
@@ -26,6 +26,9 @@ from .const import DOMAIN
 from .geo import compass_point
 from .limits import Level
 from .scoring import band
+
+if TYPE_CHECKING:
+    from .summary import CurrentSummary
 
 # SailCast's languages that write 1.5 as 1,5. Languages without a translation
 # get English, with a decimal point.
@@ -133,3 +136,29 @@ class Wording:
     def level(self, level: Level) -> str:
         """Return a safety rating inside a sentence, such as "not recommended"."""
         return self.text(f"level_{level.key}")
+
+    def current(self, current: CurrentSummary | None) -> list[str]:
+        """Return what the current does over some hours, as sentences.
+
+        That's its flow at its strongest, a station's slack waters, and
+        whether the wind blows hard against it, or nothing if it isn't known.
+        """
+        if current is None:
+            return []
+        speed = self.number(current.strongest, 1)
+        if current.flow == "current":
+            lines = [
+                self.text(
+                    "current_model",
+                    speed=speed,
+                    direction=self.compass(current.direction or 0),
+                )
+            ]
+        else:
+            lines = [self.text(f"current_{current.flow}", speed=speed)]
+        lines.extend(
+            self.text("current_slack", time=self.clock(turn)) for turn in current.turns
+        )
+        if current.against:
+            lines.append(self.text("current_against"))
+        return lines

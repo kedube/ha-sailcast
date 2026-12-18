@@ -6,8 +6,9 @@ Kartverket answers for the pin itself. WorldTides is offered when its key is
 set, and the ocean model's rough tide everywhere, though never suggested.
 NOAA has no radius search for current stations, so their list is fetched
 once and kept for a day, and so are NDBC's buoys and the regional station
-lists. Marine zones come from the National Weather Service, and airports
-from aviationweather.gov's search by area.
+lists. The ocean model's rough currents are offered everywhere after the
+stations, and never suggested either. Marine zones come from the National
+Weather Service, and airports from aviationweather.gov's search by area.
 """
 
 from __future__ import annotations
@@ -25,7 +26,13 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from . import alerts, tides
-from .const import CONF_CURRENT_STATION, CONF_MARINE_ZONE, CONF_TIDE_STATION, DOMAIN
+from .const import (
+    CONF_CURRENT_STATION,
+    CONF_MARINE_ZONE,
+    CONF_TIDE_STATION,
+    CURRENT_MODEL,
+    DOMAIN,
+)
 from .geo import distance_km
 from .providers import (
     ProviderError,
@@ -139,12 +146,15 @@ async def async_suggest(
     zone_choices, zones_failed = zones
     return Suggestions(
         tide_choices,
-        stations(
-            current
-            if isinstance(current, BaseException)
-            else _one_per_station(current),
-            CURRENT_KM,
-        ),
+        [
+            *stations(
+                current
+                if isinstance(current, BaseException)
+                else _one_per_station(current),
+                CURRENT_KM,
+            ),
+            Choice(CURRENT_MODEL, "Ocean model at the pin, rough", None),
+        ],
         zone_choices,
         stations(buoys, BUOY_KM),
         stations(airports, AIRPORT_KM),
@@ -382,11 +392,13 @@ def suggested(key: str, found: list[Choice]) -> str | None:
     A current station is suggested only if it's close, because currents
     change a lot over short distances. A marine zone is suggested only if
     the pin is in it or near it; otherwise the next source is, such as the
-    NWS's alerts for a lake's pin. The ocean model's rough tide is never
-    suggested; it's there to pick by hand.
+    NWS's alerts for a lake's pin. The ocean model's rough tide and currents
+    are never suggested; they're there to pick by hand.
     """
     if key == CONF_TIDE_STATION:
         found = [choice for choice in found if choice.id != tides.MODEL]
+    if key == CONF_CURRENT_STATION:
+        found = [choice for choice in found if choice.id != CURRENT_MODEL]
     if key == CONF_MARINE_ZONE:
         found = [
             choice

@@ -5,6 +5,9 @@ import { localize } from "./localize";
 import {
   adviceText,
   ageText,
+  currentFact,
+  currentOver,
+  currentSentences,
   datumText,
   distanceText,
   eventText,
@@ -14,7 +17,7 @@ import {
   sourceText,
   trendText,
 } from "./text";
-import type { Advice, HomeAssistant, Reason } from "./types";
+import type { Advice, HomeAssistant, Hour, Reason } from "./types";
 
 function formatter(units: "us" | "metric"): Formatter {
   return new Formatter({
@@ -242,5 +245,113 @@ describe("trendText", () => {
       "Steady over the next 6 hours.",
     );
     expect(trendText(us, t, null)).toBeNull();
+  });
+});
+
+/** An hour from 1 PM in San Diego onwards, with a current. */
+function currentHour(index: number, values: Partial<Hour>): Hour {
+  return {
+    time: new Date(Date.parse("2026-11-07T21:00:00Z") + index * 3_600_000).toISOString(),
+    current: null,
+    current_direction: null,
+    current_source: null,
+    against_current: false,
+    ...values,
+  } as Hour;
+}
+
+describe("currentOver", () => {
+  const hours = [
+    currentHour(0, { current: -1.36, current_direction: 265, current_source: "noaa" }),
+    currentHour(1, {
+      current: -0.4,
+      current_direction: 265,
+      current_source: "noaa",
+      against_current: true,
+    }),
+    currentHour(2, { current: 0.8, current_direction: 85, current_source: "noaa" }),
+    currentHour(3, { current: 1.9, current_direction: 85, current_source: "noaa" }),
+  ];
+  const events = [
+    { time: "2026-11-07T20:00:00Z", speed: -1.5 },
+    { time: "2026-11-07T22:40:00Z", speed: 0 },
+    { time: "2026-11-08T03:00:00Z", speed: 2.1 },
+  ];
+
+  it("gives the current at its strongest in the hours it overlaps, as the backend does", () => {
+    expect(currentOver(hours, events, "2026-11-07T21:00:00Z", "2026-11-07T23:00:00Z")).toEqual({
+      source: "noaa",
+      flow: "ebb",
+      strongest: 1.36,
+      direction: 265,
+      turns: ["2026-11-07T22:40:00Z"],
+      against: true,
+    });
+    expect(currentOver(hours, events, "2026-11-07T22:30:00Z", "2026-11-08T01:00:00Z")?.flow).toBe(
+      "flood",
+    );
+    expect(currentOver(hours, events, "2026-11-08T03:00:00Z", "2026-11-08T05:00:00Z")).toBeNull();
+  });
+
+  it("says the ocean model's current has no flood or ebb", () => {
+    const model = [
+      currentHour(0, { current: 0.6, current_direction: 135, current_source: "model" }),
+    ];
+    expect(currentOver(model, [], "2026-11-07T21:00:00Z", "2026-11-07T22:00:00Z")?.flow).toBe(
+      "current",
+    );
+  });
+});
+
+describe("currentFact and currentSentences", () => {
+  const ebb = {
+    source: "noaa" as const,
+    flow: "ebb" as const,
+    strongest: 1.36,
+    direction: 265,
+    turns: ["2026-11-08T00:53:00Z"],
+    against: true,
+  };
+  const model = {
+    source: "model" as const,
+    flow: "current" as const,
+    strongest: 0.5,
+    direction: 135,
+    turns: [],
+    against: false,
+  };
+
+  it("puts a window's current in a few words", () => {
+    expect(currentFact(us, t, ebb)).toBe("Ebb to 1.4 kt · slack 4:53 PM · wind against it");
+    expect(currentFact(us, t, model)).toBe("Current to 0.5 kt toward SE (rough)");
+  });
+
+  it("writes the sentences the calendar event gets", () => {
+    expect(currentSentences(us, t, ebb)).toEqual([
+      "Current: ebb up to 1.4 kt.",
+      "Slack water 4:53 PM.",
+      "Wind against the current: expect steeper chop.",
+    ]);
+    expect(currentSentences(us, t, model)).toEqual([
+      "Current: up to 0.5 kt toward SE, from the ocean model, which is rough.",
+    ]);
+    expect(currentSentences(us, t, null)).toEqual([]);
+  });
+
+  it("names wind against the model's current without a flood or ebb", () => {
+    expect(reasonText(us, t, reason("wind_against_current", { current: 1.62 }))).toBe(
+      "wind against the current (1.6 kt)",
+    );
+    expect(
+      adviceText(
+        us,
+        t,
+        advice("against_current", {
+          flow: "current",
+          start: "2026-11-07T21:00:00Z",
+          end: "2026-11-07T23:00:00Z",
+        }),
+      ),
+    ).toBe("Wind against the current around 1 PM–3 PM: expect steeper chop.");
   });
 });

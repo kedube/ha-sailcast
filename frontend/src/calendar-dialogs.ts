@@ -20,7 +20,7 @@ import {
 } from "./dialog";
 import { band, localTime, ms, WEEKDAYS } from "./format";
 import { icon, ring } from "./glyphs";
-import { compass, heightRange } from "./text";
+import { compass, currentOver, currentSentences, heightRange } from "./text";
 import type { AutoCalendar, CalendarInfo, Day, PlannedSail } from "./types";
 import { addIcon, addText, plannedStatus } from "./week";
 
@@ -196,6 +196,11 @@ export class ScWindowDialog extends ScDialog {
                 })
               : ""
           }
+          ${currentSentences(
+            fmt,
+            t,
+            currentOver(ctx.forecast!.hours, ctx.forecast!.current_events, start, end),
+          ).join(" ")}
           ${tides
             .map((turn) =>
               t(turn.high ? "add.preview_high" : "add.preview_low", { time: fmt.clock(turn.time) }),

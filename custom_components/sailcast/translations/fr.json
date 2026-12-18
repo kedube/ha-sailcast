@@ -69,7 +69,7 @@
           },
           "data_description": {
             "tide_station": "Pour les hauteurs d'eau, les pleines mers et les basses mers. La marée du modèle océanique est approximative, souvent décalée d'une heure ou plus près des côtes : ne la choisissez à la main que si aucune autre source ne couvre le plan d'eau.",
-            "current_station": "Pour la règle du vent contre le courant. N'en choisissez une que si elle est proche de l'endroit où vous naviguez.",
+            "current_station": "Pour la règle du vent contre le courant, le conseil en cas de fort courant et le vent sur l'eau. Ne choisissez une station que si elle est proche de l'endroit où vous naviguez. Sur une côte ouverte ou dans une baie, vous pouvez aussi choisir le courant du modèle océanique au repère, mais il est approximatif : près des côtes, il indique souvent la moitié ou moins du courant réel, donc ne le choisissez que si aucune station ne couvre le plan d'eau.",
             "marine_zone": "Les alertes officielles, comme un Small Craft Advisory, viennent d'ici. Sur un lac sans zone marine, choisissez les alertes du National Weather Service au repère.",
             "buoy": "Mesures de vent, de vagues et de température de l'eau d'une bouée ou d'une station côtière. Chaque mesure compte tant qu'elle est récente, et corrige légèrement les heures suivantes.",
             "airport": "Bulletins horaires de vent, de visibilité et de température de l'air. Si vous avez le choix, prenez un aéroport près de l'eau."
@@ -618,6 +618,11 @@
     "forecast_for": "Prévision SailCast pour {sailor} sur {boat}, établie le {date} à {time}.",
     "score": "Note {score} ({band}).",
     "waves": "Vagues {waves}.",
+    "current_flood": "Courant : flot jusqu'à {speed} nd.",
+    "current_ebb": "Courant : jusant jusqu'à {speed} nd.",
+    "current_model": "Courant : jusqu'à {speed} nd vers {direction}, d'après le modèle océanique, qui est approximatif.",
+    "current_slack": "Étale à {time}.",
+    "current_against": "Vent contre le courant : attendez-vous à un clapot plus creux.",
     "high_tide": "Pleine mer à {time}.",
     "low_tide": "Basse mer à {time}.",
     "sunset": "Coucher du soleil à {time}.",

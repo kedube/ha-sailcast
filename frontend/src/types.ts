@@ -49,6 +49,8 @@ export type SensorKey =
 export type ReadingKind = "sensors" | "buoy" | "airport";
 /** Where an hour's waves come from: the ocean model, the model from a sheltered direction, or worked out from the fetch. */
 export type WaveSource = "model" | "sheltered" | "estimate";
+/** Who a spot's currents come from: a NOAA station, or the ocean model's rough currents. */
+export type CurrentSource = "noaa" | "model";
 /** Who a spot's tides come from. "model" is the ocean model's rough sea level. */
 export type TideProvider = "noaa" | "chs" | "rws" | "kartverket" | "worldtides" | "model";
 /** Who a spot's official warnings come from. */
@@ -218,8 +220,22 @@ export interface Hour {
   water_temperature: number | null;
   tide_height: number | null;
   tide_rising: boolean | null;
+  /**
+   * Knots. From a NOAA station it's positive on the flood and negative on
+   * the ebb; from the ocean model, which knows neither, it's the speed.
+   */
   current: number | null;
+  /** Where the water flows to. */
   current_direction: number | null;
+  current_source: CurrentSource | null;
+  /** Whether the wind blows hard against a strong current. */
+  against_current: boolean;
+  /**
+   * The wind and gusts over the ground, as forecast, where the current is
+   * known: `wind` and `gust` are then what a boat feels on the moving water.
+   */
+  ground_wind: number | null;
+  ground_gust: number | null;
   rating: Level;
   reasons: Reason[];
   score: number | null;
@@ -236,6 +252,23 @@ export interface Window {
   wind_high: number | null;
   gust: number | null;
   direction: number | null;
+  /** What the current does in the window, or null where it isn't known. */
+  current: WindowCurrent | null;
+}
+
+/**
+ * The current over some hours, at its strongest: its flow ("current" for the
+ * ocean model, which knows no flood or ebb), speed in knots and where the
+ * water flows to, a station's slack waters, and whether the wind blows hard
+ * against it in any hour.
+ */
+export interface WindowCurrent {
+  source: CurrentSource;
+  flow: "flood" | "ebb" | "current";
+  strongest: number;
+  direction: number | null;
+  turns: string[];
+  against: boolean;
 }
 
 export interface SizeDay {

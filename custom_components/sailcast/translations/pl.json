@@ -69,7 +69,7 @@
           },
           "data_description": {
             "tide_station": "Źródło wysokości pływu oraz wysokich i niskich wód. Pływ z modelu oceanicznego jest przybliżony i przy wybrzeżu często myli się o godzinę lub więcej, dlatego można go wybrać tylko ręcznie, gdy akwenu nie obejmuje żadne inne źródło.",
-            "current_station": "Na potrzeby reguły „wiatr przeciwko prądowi”. Wybierz stację tylko wtedy, gdy jest blisko miejsca, w którym żeglujesz.",
+            "current_station": "Na potrzeby reguły „wiatr przeciwko prądowi”, wskazówek o silnym prądzie i wiatru względem wody. Wybierz stację tylko wtedy, gdy jest blisko miejsca, w którym żeglujesz. Na otwartym wybrzeżu lub w zatoce możesz też wybrać prąd z modelu oceanicznego w miejscu pinezki, ale jest on przybliżony: przy wybrzeżu często pokazuje połowę rzeczywistego prądu lub mniej, więc wybieraj go tylko tam, gdzie akwenu nie obejmuje żadna stacja.",
             "marine_zone": "Stąd pochodzą oficjalne ostrzeżenia, takie jak Small Craft Advisory. Na jeziorze bez akwenu prognozy morskiej wybierz alerty National Weather Service dla miejsca pinezki.",
             "buoy": "Pomiary wiatru, fal i temperatury wody z boi lub stacji brzegowej. Każdy pomiar liczy się, dopóki jest świeży, i koryguje prognozę na kilka kolejnych godzin.",
             "airport": "Cogodzinne raporty wiatru, widzialności i temperatury powietrza. Jeśli jest wybór, wybierz lotnisko blisko wody."
@@ -618,6 +618,11 @@
     "forecast_for": "Prognoza SailCast: {sailor} na łodzi {boat}. Wydana: {date}, godz. {time}.",
     "score": "Wynik {score} ({band}).",
     "waves": "Fale {waves}.",
+    "current_flood": "Prąd przypływu do {speed} kn.",
+    "current_ebb": "Prąd odpływu do {speed} kn.",
+    "current_model": "Prąd do {speed} kn w kierunku {direction}, według przybliżonego modelu oceanicznego.",
+    "current_slack": "Zastój prądu o {time}.",
+    "current_against": "Wiatr przeciwko prądowi: spodziewaj się bardziej stromej, krótkiej fali.",
     "high_tide": "Wysoka woda o {time}.",
     "low_tide": "Niska woda o {time}.",
     "sunset": "Zachód słońca o {time}.",

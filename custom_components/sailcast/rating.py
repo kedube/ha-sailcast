@@ -190,7 +190,13 @@ class _Rater:
             or speed < AGAINST_CURRENT_MODIFIER * period
         ):
             return
-        key = "wind_against_flood" if hour.current > 0 else "wind_against_ebb"
+        key = (
+            "wind_against_current"
+            if hour.current_source == "model"
+            else "wind_against_flood"
+            if hour.current > 0
+            else "wind_against_ebb"
+        )
         if limits.small and speed >= AGAINST_CURRENT_FLOOR * period:
             self.set_floor(Level.NOT_RECOMMENDED, key, current=speed)
         else:
